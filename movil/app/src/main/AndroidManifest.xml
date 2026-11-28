@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -43,6 +45,12 @@
         <activity
             android:name=".conductor.ProfileActivity"
             android:exported="false" />
+
+        <!-- Chat con la Central (Conductor y Pasajero) -->
+        <activity
+            android:name=".chat.CentralChatActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- Flujo del Pasajero (Benja) -->
         <activity

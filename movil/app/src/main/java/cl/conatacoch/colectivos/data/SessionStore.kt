@@ -18,6 +18,7 @@ class SessionStore(context: Context) {
         private const val KEY_TURNO_ACTIVO = "turno_activo"
         private const val KEY_TURNO_INICIO = "turno_inicio"
         private const val KEY_ESTADO_CONDUCTOR = "estado_conductor"
+        private const val KEY_ASIENTOS_DISPONIBLES = "asientos_disponibles"
     }
 
     fun saveSession(token: String, rol: String, nombre: String? = null, rut: String? = null) {
@@ -28,6 +29,7 @@ class SessionStore(context: Context) {
             .putString(KEY_USER_RUT, rut)
             .putBoolean(KEY_TURNO_ACTIVO, false)
             .putString(KEY_ESTADO_CONDUCTOR, "FUERA_SERVICIO")
+            .putInt(KEY_ASIENTOS_DISPONIBLES, 4)
             .remove(KEY_TURNO_INICIO)
             .apply()
     }
@@ -48,6 +50,12 @@ class SessionStore(context: Context) {
 
     fun setEstadoConductor(estado: String) {
         prefs.edit().putString(KEY_ESTADO_CONDUCTOR, estado).apply()
+    }
+
+    fun getAsientosDisponibles(): Int = prefs.getInt(KEY_ASIENTOS_DISPONIBLES, 4)
+
+    fun setAsientosDisponibles(asientos: Int) {
+        prefs.edit().putInt(KEY_ASIENTOS_DISPONIBLES, asientos).apply()
     }
 
     fun saveSelectedRoute(id: String, nombre: String, nroLinea: String) {

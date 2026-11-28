@@ -33,6 +33,10 @@ const RUTAS_DISPONIBLES = [
   { id: '500007', nombre: 'Recorrido María Pinto', detalle: 'Plaza de Armas María Pinto ↔ Terminal San Borja (Est. Central)' }
 ];
 
+const API_BASE = typeof window !== 'undefined' && window.location.hostname === 'localhost'
+  ? 'http://localhost:8010/api'
+  : (typeof window !== 'undefined' ? `http://${window.location.hostname || '127.0.0.1'}:8010/api` : 'http://127.0.0.1:8010/api');
+
 const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, automoviles = [] }) => {
   const [showModal, setShowModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -135,7 +139,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     setFormData(prev => ({ ...prev, [name]: finalValue }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const patenteFormateada = formData.patente ? formatPatente(formData.patente) : '';
@@ -184,6 +188,59 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
       }
     };
 
+    const conductorExistente = conductores.find(c => c.id === editingId);
+    const targetId = editingId || conductorData.rut;
+    const payload = {
+      ...conductorData,
+      id: editingId,
+      rut_anterior: conductorExistente ? conductorExistente.rut : undefined,
+    };
+
+    // Lee el mensaje de error que devuelve el servidor (si lo hay)
+    const leerError = async (res) => {
+      try {
+        const body = await res.json();
+        if (body?.error) return body.error;
+        return Object.entries(body || {}).map(([k, v]) => `${k}: ${[].concat(v).join(', ')}`).join(' | ');
+      } catch {
+        return `Error ${res.status}`;
+      }
+    };
+
+    // 1) Primero se guarda en el servidor; solo se actualiza la lista local si éste acepta los datos.
+    //    Si el servidor no responde (sin red), se conserva el cambio local y se avisa.
+    const sincronizarConBackend = async () => {
+      const headers = { 'Content-Type': 'application/json' };
+      if (editingId) {
+        let res = await fetch(`${API_BASE}/conductores/${targetId}/`, {
+          method: 'PATCH', headers, body: JSON.stringify(payload)
+        });
+        if (res.status === 404) {
+          res = await fetch(`${API_BASE}/conductores/`, {
+            method: 'POST', headers, body: JSON.stringify(payload)
+          });
+        }
+        return res;
+      }
+      return fetch(`${API_BASE}/conductores/`, {
+        method: 'POST', headers, body: JSON.stringify(conductorData)
+      });
+    };
+
+    let guardadoEnServidor = false;
+    try {
+      const res = await sincronizarConBackend();
+      if (!res.ok) {
+        const detalle = await leerError(res);
+        showNotification(`No se pudo guardar al conductor: ${detalle}`);
+        return;
+      }
+      guardadoEnServidor = true;
+    } catch (err) {
+      console.warn('Servidor no disponible al guardar conductor:', err);
+    }
+
+    // 2) Actualizar la lista local
     if (editingId) {
       setConductores(prev => prev.map(c => {
         if (c.id === editingId) {
@@ -195,7 +252,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
         }
         return c;
       }));
-      showNotification(`Conductor ${formData.nombre} actualizado con éxito.`);
     } else {
       const newId = `C-00${conductores.length + 1}`;
       const nuevoConductor = {
@@ -206,23 +262,53 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
         ]
       };
       setConductores(prev => [nuevoConductor, ...prev]);
-      showNotification(`¡Conductor ${nuevoConductor.nombre} creado con éxito!`);
     }
+
+    const accion = editingId ? 'actualizado' : 'creado';
+    showNotification(
+      guardadoEnServidor
+        ? `Conductor ${formData.nombre} ${accion} y guardado en la base de datos.`
+        : `Conductor ${formData.nombre} ${accion} solo en este navegador: el servidor no respondió.`
+    );
 
     setShowModal(false);
   };
 
-  const handleDelete = (id, nombre) => {
-    if (window.confirm(`¿Estás seguro de que deseas eliminar al conductor ${nombre}? Esta acción no se puede deshacer.`)) {
-      setConductores(prev => prev.filter(c => c.id !== id));
-      showNotification(`Conductor ${nombre} eliminado.`);
+  const handleDelete = async (id, nombre) => {
+    if (!window.confirm(`¿Estás seguro de que deseas eliminar al conductor ${nombre}? Esta acción no se puede deshacer.`)) return;
+
+    let eliminadoEnServidor = false;
+    try {
+      const res = await fetch(`${API_BASE}/conductores/${id}/`, { method: 'DELETE' });
+      // 404: el servidor no lo tenía; se quita igual de la lista local
+      if (!res.ok && res.status !== 404) {
+        showNotification(`No se pudo eliminar a ${nombre} (error ${res.status}).`);
+        return;
+      }
+      eliminadoEnServidor = res.ok;
+    } catch (err) {
+      console.warn('Servidor no disponible al eliminar conductor:', err);
     }
+
+    setConductores(prev => prev.filter(c => c.id !== id));
+    showNotification(
+      eliminadoEnServidor
+        ? `Conductor ${nombre} eliminado.`
+        : `Conductor ${nombre} eliminado solo en este navegador: el servidor no lo confirmó.`
+    );
   };
 
   const handleRestablecerMock = () => {
     if (window.confirm('¿Deseas restablecer los 3 conductores oficiales de prueba con todos los campos del protocolo INACAP?')) {
       setConductores(mockData.conductores);
       localStorage.setItem('conatacoch_conductores_v4', JSON.stringify(mockData.conductores));
+      try {
+        fetch(`${API_BASE}/conductores/`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conductores: mockData.conductores })
+        }).catch(() => {});
+      } catch (e) {}
       showNotification('Conductores restablecidos a los 3 registros oficiales de prueba.');
     }
   };

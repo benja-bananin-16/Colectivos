@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from mongoengine import Document, StringField, DateTimeField, IntField
+from mongoengine import Document, StringField, DateTimeField, IntField, DictField
 
 
 class Incidente(Document):
@@ -8,11 +8,14 @@ class Incidente(Document):
     """
     tipo = StringField(required=True)
     descripcion = StringField(required=True)
-    usuario_id = StringField(required=True)
+    usuario_id = StringField(required=False, default='')
+    origen = StringField(default='')
+    sector = StringField(default='')
+    ubicacion = DictField(default=dict)
     viaje_id = StringField(default=None, null=True)
     estado = StringField(
-        default='PENDIENTE',
-        choices=('PENDIENTE', 'EN_REVISION', 'RESUELTO')
+        default='ACTIVA',
+        choices=('ACTIVA', 'PENDIENTE', 'EN_REVISION', 'RESUELTO')
     )
     creado_en = DateTimeField(default=lambda: datetime.now(timezone.utc))
 
@@ -28,9 +31,13 @@ class Incidente(Document):
             'tipo': self.tipo,
             'descripcion': self.descripcion,
             'usuario_id': self.usuario_id,
+            'origen': self.origen or (f"Usuario {self.usuario_id}" if self.usuario_id else 'Desconocido'),
+            'sector': self.sector or 'No especificado',
+            'ubicacion': self.ubicacion if hasattr(self, 'ubicacion') and self.ubicacion else {},
             'viaje_id': self.viaje_id,
             'estado': self.estado,
             'creado_en': self.creado_en.isoformat() if self.creado_en else None,
+            'fecha': self.creado_en.strftime('%Y-%m-%d %H:%M') if self.creado_en else '',
         }
 
     def __str__(self):

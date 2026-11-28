@@ -212,7 +212,7 @@
             android:layout_width="match_parent"
             android:layout_height="54dp"
             android:layout_marginTop="10dp"
-            android:text="Entrar como demo (pasajero)"
+            android:text="Pedir un colectivo"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             style="@style/Widget.Material3.Button.OutlinedButton"

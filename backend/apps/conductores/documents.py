@@ -143,6 +143,7 @@ class Conductor(Document):
         choices=('EN_LINEA', 'OCUPADO', 'FUERA_SERVICIO', 'SUSPENDIDO')
     )
     calificacion_promedio = FloatField(default=5.0)
+    asientos_disponibles = IntField(default=4, min_value=0, max_value=4)
 
     meta = {
         'collection': 'conductores',
@@ -177,6 +178,7 @@ class Conductor(Document):
             ),
             'estado': self.estado,
             'calificacion_promedio': round(self.calificacion_promedio, 2),
+            'asientos_disponibles': self.asientos_disponibles,
         }
 
     def __str__(self):

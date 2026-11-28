@@ -12,7 +12,8 @@
         android:layout_height="38dp"
         android:background="@drawable/bg_avatar_circle"
         android:gravity="center"
-        android:text="MJ"
+        android:text="←"
+        android:contentDescription="Volver al inicio"
         android:textColor="@color/text_on_yellow"
         android:textStyle="bold"
         android:layout_marginStart="16dp"
@@ -40,10 +41,40 @@
         app:layout_constraintTop_toTopOf="@id/tvAvatar"
         app:layout_constraintBottom_toBottomOf="@id/tvAvatar"
         app:layout_constraintStart_toEndOf="@id/tvAvatar"
+        app:layout_constraintEnd_toStartOf="@id/btnAccessibilityPasajero"/>
+
+    <ImageView
+        android:id="@+id/btnAccessibilityPasajero"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_accessibility_badge"
+        android:padding="8dp"
+        android:src="@drawable/ic_accessibility"
+        android:contentDescription="Accesibilidad y tamaño de letra"
+        android:layout_marginEnd="8dp"
+        app:tint="@color/brand_green"
+        app:layout_constraintTop_toTopOf="@id/tvAvatar"
+        app:layout_constraintBottom_toBottomOf="@id/tvAvatar"
+        app:layout_constraintEnd_toStartOf="@id/btnChatCentral"/>
+
+    <ImageView
+        android:id="@+id/btnChatCentral"
+        android:visibility="gone"
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/bg_accessibility_badge"
+        android:padding="8dp"
+        android:src="@drawable/ic_chat"
+        android:contentDescription="Chat y Central CONATACOCH"
+        android:layout_marginEnd="10dp"
+        app:tint="@color/brand_green"
+        app:layout_constraintTop_toTopOf="@id/tvAvatar"
+        app:layout_constraintBottom_toBottomOf="@id/tvAvatar"
         app:layout_constraintEnd_toStartOf="@id/ivBell"/>
 
     <ImageView
         android:id="@+id/ivBell"
+        android:visibility="gone"
         android:layout_width="24dp"
         android:layout_height="24dp"
         android:src="@drawable/ic_bell"

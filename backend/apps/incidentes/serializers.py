@@ -5,11 +5,14 @@ class IncidenteSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
     tipo = serializers.CharField(max_length=50, required=True)
     descripcion = serializers.CharField(required=True)
-    usuario_id = serializers.CharField(required=False, allow_blank=True)
+    usuario_id = serializers.CharField(required=False, allow_blank=True, default='')
+    origen = serializers.CharField(required=False, allow_blank=True, default='')
+    sector = serializers.CharField(required=False, allow_blank=True, default='')
+    ubicacion = serializers.DictField(required=False, default=dict)
     viaje_id = serializers.CharField(required=False, allow_null=True, allow_blank=True)
     estado = serializers.ChoiceField(
-        choices=['PENDIENTE', 'EN_REVISION', 'RESUELTO'],
-        default='PENDIENTE',
+        choices=['ACTIVA', 'PENDIENTE', 'EN_REVISION', 'RESUELTO'],
+        default='ACTIVA',
         required=False
     )
     creado_en = serializers.DateTimeField(read_only=True)

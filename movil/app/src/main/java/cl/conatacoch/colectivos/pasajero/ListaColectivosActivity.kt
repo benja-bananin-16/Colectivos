@@ -9,27 +9,27 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Bundle
+import android.view.View
 import android.os.Looper
 import android.text.Editable
 import android.text.TextWatcher
 import android.widget.EditText
 import android.widget.ImageButton
-import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import cl.conatacoch.colectivos.R
-import cl.conatacoch.colectivos.data.ApiClient
+import cl.conatacoch.colectivos.data.AsientosManager
 import cl.conatacoch.colectivos.data.SessionStore
 import cl.conatacoch.colectivos.login.LoginActivity
 import cl.conatacoch.colectivos.model.Colectivo
@@ -64,10 +64,13 @@ class ListaColectivosActivity : AppCompatActivity() {
     )
 
     private val paraderosDisponibles = listOf(
-        ParaderoConcurrente("Terminal San Borja", "Estación Central · Pasan 3 rutas", listOf("Línea 1", "Línea 105", "María Pinto")),
-        ParaderoConcurrente("Conexión Centro / Alameda", "Santiago · Pasan 2 rutas", listOf("Línea 1", "María Pinto")),
-        ParaderoConcurrente("Plaza de Armas Melipilla", "Melipilla · Pasa Línea 105", listOf("Línea 105")),
-        ParaderoConcurrente("Puente La Paz / Santa María", "Santiago Centro · Pasa Línea 1", listOf("Línea 1"))
+        ParaderoConcurrente("Av. Manso (Melipilla)", "Melipilla Centro · Inicio Línea 105", listOf("Línea 105")),
+        ParaderoConcurrente("Silva Chávez (Melipilla)", "Melipilla Comercial · Paradero Línea 105", listOf("Línea 105")),
+        ParaderoConcurrente("Circunvalación Santa Teresa", "Melipilla · Terminal Retorno Línea 105", listOf("Línea 105")),
+        ParaderoConcurrente("Puente La Paz / Santa María", "Santiago Centro · Inicio Línea 1", listOf("Línea 1")),
+        ParaderoConcurrente("Tabancura / Kennedy", "Vitacura · Paradero Terminal Línea 1", listOf("Línea 1")),
+        ParaderoConcurrente("Plaza de Armas María Pinto", "María Pinto · Inicio Recorrido", listOf("María Pinto")),
+        ParaderoConcurrente("Terminal San Borja", "Estación Central · Fin Recorrido María Pinto", listOf("María Pinto"))
     )
     private var paraderoActualIndex = 0
 
@@ -75,11 +78,7 @@ class ListaColectivosActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            val id = result.data?.getStringExtra("colectivoId") ?: return@registerForActivityResult
-            val nuevosAsientos = result.data?.getIntExtra("nuevosAsientos", 0) ?: 0
-            listaCompleta.find { it.id == id }?.asientosDisponibles = nuevosAsientos
-            aplicarFiltros()
-            Toast.makeText(this, "Reserva confirmada. Asientos actualizados.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Reserva enviada al conductor.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -92,40 +91,25 @@ class ListaColectivosActivity : AppCompatActivity() {
         routeMapView = findViewById(R.id.routeMapView)
         val rvColectivos: RecyclerView = findViewById(R.id.rvColectivos)
         val etBuscar: EditText = findViewById(R.id.etBuscar)
-        val ivBell: ImageView = findViewById(R.id.ivBell)
         val btnUbicacion: ImageButton = findViewById(R.id.btnUbicacion)
         val tvAvatar: TextView = findViewById(R.id.tvAvatar)
         val tvTituloParadero: TextView = findViewById(R.id.tvTituloParadero)
         val btnCambiarParadero: TextView = findViewById(R.id.btnCambiarParadero)
         val chipGroupRutas: ChipGroup = findViewById(R.id.chipGroupRutas)
 
-        // Configurar iniciales de usuario en avatar
-        val nombre = sessionStore.getUserName() ?: "Pasajero"
-        val iniciales = nombre.split(" ")
-            .filter { it.isNotEmpty() }
-            .map { it.first().uppercase() }
-            .take(2)
-            .joinToString("")
-        tvAvatar.text = if (iniciales.isNotEmpty()) iniciales else "CM"
-
+        // El pasajero no tiene perfil: este botón solo vuelve al inicio
         tvAvatar.setOnClickListener {
-            AlertDialog.Builder(this)
-                .setTitle("Sesión de pasajero")
-                .setMessage("Usuario: $nombre\n¿Deseas cerrar sesión?")
-                .setPositiveButton("Cerrar sesión") { _, _ ->
-                    sessionStore.clearSession()
-                    val intent = Intent(this, LoginActivity::class.java)
-                    intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-                    startActivity(intent)
-                    finish()
-                }
-                .setNegativeButton("Cancelar", null)
-                .show()
+            sessionStore.clearSession()
+            val intent = Intent(this, LoginActivity::class.java)
+            intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            startActivity(intent)
+            finish()
         }
 
         adapter = ColectivoAdapter(listaCompleta) { colectivo ->
             val intent = Intent(this, DetalleActivity::class.java)
             intent.putExtra("colectivo", colectivo)
+            intent.putExtra("paraderoNombre", paraderosDisponibles[paraderoActualIndex].nombre)
             detalleLauncher.launch(intent)
         }
 
@@ -177,8 +161,8 @@ class ListaColectivosActivity : AppCompatActivity() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
         })
 
-        ivBell.setOnClickListener {
-            Toast.makeText(this, "No tienes notificaciones pendientes", Toast.LENGTH_SHORT).show()
+        findViewById<View>(R.id.btnAccessibilityPasajero)?.setOnClickListener {
+            cl.conatacoch.colectivos.conductor.AccessibilityPreferences.showAccessibilityDialog(this)
         }
 
         btnUbicacion.setOnClickListener {
@@ -190,7 +174,7 @@ class ListaColectivosActivity : AppCompatActivity() {
             routeMapView.habilitarOverlay()
         }
 
-        cargarConductoresBackend()
+        observarAsientos()
     }
 
     private fun tienePermisoUbicacion(): Boolean {
@@ -216,7 +200,6 @@ class ListaColectivosActivity : AppCompatActivity() {
     private fun solicitarYCentrarUbicacion() {
         Toast.makeText(this, "Localizando tu posición...", Toast.LENGTH_SHORT).show()
 
-        // 1. Probar si el overlay de osmdroid ya tiene fix de posición
         val locOverlay = routeMapView.obtenerUbicacionOverlay()
         if (locOverlay != null) {
             routeMapView.centrarEnCoordenadas(locOverlay.latitude, locOverlay.longitude, 16.5)
@@ -224,7 +207,6 @@ class ListaColectivosActivity : AppCompatActivity() {
             return
         }
 
-        // 2. Usar LocationManager nativo del sistema
         val locationManager = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         if (locationManager == null) {
             routeMapView.centrarUbicacionDefecto()
@@ -252,7 +234,6 @@ class ListaColectivosActivity : AppCompatActivity() {
                 routeMapView.centrarEnCoordenadas(ultimaUbicacion.latitude, ultimaUbicacion.longitude, 16.5)
                 Toast.makeText(this, "Centrado en tu ubicación", Toast.LENGTH_SHORT).show()
             } else {
-                // Solicitar actualización puntual
                 val providerToRequest = if (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
                     LocationManager.GPS_PROVIDER
                 } else if (locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
@@ -272,7 +253,6 @@ class ListaColectivosActivity : AppCompatActivity() {
                     }
                     locationManager.requestSingleUpdate(providerToRequest, locationListener, Looper.getMainLooper())
                 } else {
-                    // Fallback a Santiago Centro
                     routeMapView.centrarUbicacionDefecto()
                     Toast.makeText(this, "Activando ubicación predeterminada", Toast.LENGTH_SHORT).show()
                 }
@@ -295,14 +275,17 @@ class ListaColectivosActivity : AppCompatActivity() {
         val filtrada = listaCompleta.filter { c ->
             val matchRuta = when (rutaFiltroActual) {
                 null -> true
-                "105" -> c.linea.contains("105")
-                "1" -> c.linea.contains("Línea 1") || c.linea == "1"
-                "pinto" -> c.linea.lowercase().contains("pinto") || c.destino.lowercase().contains("pinto")
+                "105" -> c.linea.contains("105") || c.id == "105"
+                "1" -> (c.linea.contains("Línea 1") || c.linea == "1" || c.id == "1") && !c.linea.contains("105")
+                "pinto" -> c.linea.lowercase().contains("pinto") || c.destino.lowercase().contains("pinto") || c.id == "MP"
                 else -> true
             }
 
             val matchTexto = if (txt.isEmpty()) true
-            else c.linea.lowercase().contains(txt) || c.destino.lowercase().contains(txt)
+            else c.linea.lowercase().contains(txt) ||
+                 c.destino.lowercase().contains(txt) ||
+                 c.conductorNombre.lowercase().contains(txt) ||
+                 c.patente.lowercase().contains(txt)
 
             matchRuta && matchTexto
         }
@@ -320,49 +303,35 @@ class ListaColectivosActivity : AppCompatActivity() {
         tvCount?.text = "${filtrada.size} colectivos en $rutaNombre"
     }
 
-    private fun cargarConductoresBackend() {
-        val token = sessionStore.getToken() ?: return
+    /** Mientras la pantalla está visible, refleja los asientos que marca cada conductor. */
+    private fun observarAsientos() {
         lifecycleScope.launch {
-            try {
-                val response = withContext(Dispatchers.IO) {
-                    ApiClient.service.getConductores("Token $token")
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    mostrarAsientos(AsientosManager.locales(this@ListaColectivosActivity))
+                    mostrarAsientos(AsientosManager.obtener(this@ListaColectivosActivity))
+                    delay(2500)
                 }
-                if (response.isSuccessful && !response.body().isNullOrEmpty()) {
-                    val conductores = response.body()!!
-                    val colectivosBackend = conductores.mapIndexed { idx, c ->
-                        val lineaData = when (idx % 3) {
-                            0 -> Triple("Línea 105", "Circunvalación Sta. Teresa (Melipilla)", 1000)
-                            1 -> Triple("Línea 1", "Vitacura / Tabancura", 1200)
-                            else -> Triple("María Pinto", "Terminal San Borja (Est. Central)", 1500)
-                        }
-
-                        val asientos = (c.movil?.capacidad ?: 4) - (idx % 3)
-                        val x = 0.25f + ((idx * 0.17f) % 0.55f)
-                        val y = 0.20f + ((idx * 0.21f) % 0.60f)
-                        Colectivo(
-                            id = c.id ?: "api_$idx",
-                            linea = lineaData.first,
-                            destino = lineaData.second,
-                            etaMinutos = 2 + idx * 3,
-                            asientosDisponibles = if (asientos > 0) asientos else 1,
-                            maleteroDisponible = idx % 2 == 0,
-                            tarifa = lineaData.third,
-                            puntoRutaX = x,
-                            puntoRutaY = y
-                        )
-                    }
-                    if (colectivosBackend.isNotEmpty()) {
-                        listaCompleta = colectivosBackend.toMutableList()
-                        aplicarFiltros()
-                    }
-                }
-            } catch (_: Exception) {
-                // Si la red no está disponible, se mantienen los datos iniciales
             }
         }
     }
 
+    private fun mostrarAsientos(asientos: Map<String, Int>) {
+        var huboCambios = false
+        listaCompleta.forEach { colectivo ->
+            val nuevos = asientos[colectivo.id] ?: return@forEach
+            if (colectivo.asientosDisponibles != nuevos) {
+                colectivo.asientosDisponibles = nuevos
+                huboCambios = true
+            }
+        }
+        if (huboCambios) {
+            aplicarFiltros(findViewById<EditText>(R.id.etBuscar).text.toString())
+        }
+    }
+
     override fun onResume() {
+        cl.conatacoch.colectivos.conductor.AccessibilityPreferences.applyTo(this)
         super.onResume()
         routeMapView.onResume()
     }

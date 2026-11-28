@@ -9,7 +9,10 @@ import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
+import retrofit2.http.Query
 import java.util.concurrent.TimeUnit
 
 // Solicitud de Login
@@ -90,6 +93,11 @@ data class SeleccionarLineaRequest(
 
 data class PanicAlertRequest(
     @SerializedName("conductor_id") val conductorId: String? = null,
+    @SerializedName("conductor_nombre") val conductorNombre: String? = null,
+    @SerializedName("patente") val patente: String? = null,
+    @SerializedName("linea_nombre") val lineaNombre: String? = null,
+    @SerializedName("sector") val sector: String? = null,
+    @SerializedName("descripcion") val descripcion: String? = null,
     val ubicacion: Map<String, Any> = emptyMap()
 )
 
@@ -101,8 +109,70 @@ data class ConductorResponse(
     val estado: String?,
     @SerializedName("calificacion_promedio") val calificacionPromedio: Double?,
     val usuario: UsuarioResponse?,
-    val movil: MovilResponse?
+    val movil: MovilResponse?,
+    @SerializedName("asientos_disponibles") val asientosDisponibles: Int? = null
 )
+
+data class AsientosRequest(
+    @SerializedName("asientos_disponibles") val asientosDisponibles: Int
+)
+
+// Solicitud y respuesta de Viaje / Reserva
+data class ViajeRequest(
+    @SerializedName("pasajero_id") val pasajeroId: String? = null,
+    @SerializedName("pasajero_nombre") val pasajeroNombre: String? = null,
+    @SerializedName("conductor_id") val conductorId: String? = null,
+    @SerializedName("linea_id") val lineaId: String? = null,
+    @SerializedName("linea_nombre") val lineaNombre: String? = null,
+    @SerializedName("parada_nombre") val paradaNombre: String? = null,
+    @SerializedName("asientos") val asientos: Int = 1,
+    @SerializedName("tarifa") val tarifa: Int = 1000,
+    @SerializedName("metodo_pago") val metodoPago: String = "EFECTIVO",
+    @SerializedName("estado") val estado: String = "SOLICITADO"
+)
+
+data class ViajeResponse(
+    val id: String?,
+    @SerializedName("pasajero_id") val pasajeroId: String?,
+    @SerializedName("pasajero_nombre") val pasajeroNombre: String?,
+    @SerializedName("conductor_id") val conductorId: String?,
+    @SerializedName("linea_id") val lineaId: String?,
+    @SerializedName("linea_nombre") val lineaNombre: String?,
+    @SerializedName("parada_nombre") val paradaNombre: String?,
+    val asientos: Int?,
+    @SerializedName("metodo_pago") val metodoPago: String?,
+    val tarifa: Int?,
+    val estado: String?,
+    val inicio: String?
+)
+
+data class ActualizarEstadoViajeRequest(
+    val estado: String
+)
+
+data class MensajeRequest(
+    @SerializedName("canal") val canal: String,
+    @SerializedName("emisor_id") val emisorId: String,
+    @SerializedName("emisor_nombre") val emisorNombre: String,
+    @SerializedName("emisor_rol") val emisorRol: String,
+    @SerializedName("receptor_id") val receptorId: String = "CENTRAL",
+    @SerializedName("receptor_nombre") val receptorNombre: String = "Central de Operaciones",
+    @SerializedName("texto") val texto: String
+)
+
+data class MensajeResponse(
+    val id: String?,
+    val canal: String?,
+    @SerializedName("emisor_id") val emisorId: String?,
+    @SerializedName("emisor_nombre") val emisorNombre: String?,
+    @SerializedName("emisor_rol") val emisorRol: String?,
+    @SerializedName("receptor_id") val receptorId: String?,
+    @SerializedName("receptor_nombre") val receptorNombre: String?,
+    val texto: String?,
+    val leido: Boolean?,
+    @SerializedName("creado_en") val creadoEn: String?
+) : java.io.Serializable
+
 
 interface ApiService {
     @POST("auth/login")
@@ -115,7 +185,13 @@ interface ApiService {
     suspend fun loginDemoPasajero(): Response<AuthResponse>
 
     @GET("conductores/")
-    suspend fun getConductores(@Header("Authorization") authHeader: String): Response<List<ConductorResponse>>
+    suspend fun getConductores(@Header("Authorization") authHeader: String? = null): Response<List<ConductorResponse>>
+
+    @PATCH("conductores/{rut}/")
+    suspend fun actualizarAsientos(
+        @Path("rut") rut: String,
+        @Body body: AsientosRequest
+    ): Response<ConductorResponse>
 
     @GET("lineas/")
     suspend fun getLineas(): Response<List<RutaResponse>>
@@ -128,50 +204,103 @@ interface ApiService {
 
     @POST("panic/")
     suspend fun createPanicAlert(
-        @Header("Authorization") authorization: String,
+        @Header("Authorization") authorization: String? = null,
         @Body body: PanicAlertRequest
     ): Response<Map<String, Any>>
+
+    @POST("incidentes/")
+    suspend fun crearIncidente(
+        @Header("Authorization") authorization: String? = null,
+        @Body body: Map<String, Any>
+    ): Response<Map<String, Any>>
+
+    @POST("viajes/")
+    suspend fun crearViaje(
+        @Header("Authorization") authorization: String? = null,
+        @Body body: ViajeRequest
+    ): Response<ViajeResponse>
+
+    @GET("viajes/")
+    suspend fun getViajes(
+        @Header("Authorization") authorization: String? = null,
+        @Query("linea_id") lineaId: String? = null,
+        @Query("conductor_id") conductorId: String? = null,
+        @Query("estado") estado: String? = null
+    ): Response<List<ViajeResponse>>
+
+    @PATCH("viajes/{id}/")
+    suspend fun actualizarEstadoViaje(
+        @Header("Authorization") authorization: String? = null,
+        @Path("id") id: String,
+        @Body body: ActualizarEstadoViajeRequest
+    ): Response<ViajeResponse>
+
+    @GET("central/mensajes/")
+    suspend fun getMensajes(
+        @Query("canal") canal: String,
+        @Query("marcar_leidos") marcarLeidos: Boolean = true,
+        @Query("lector_rol") lectorRol: String? = null
+    ): Response<List<MensajeResponse>>
+
+    @POST("central/mensajes/")
+    suspend fun enviarMensaje(
+        @Body body: MensajeRequest
+    ): Response<MensajeResponse>
+
 }
 
 class FallbackHostInterceptor : okhttp3.Interceptor {
+    companion object {
+        @Volatile
+        var workingHost: String? = null
+        val CANDIDATE_HOSTS = listOf("10.0.2.2", "192.168.1.23", "127.0.0.1")
+    }
+
     override fun intercept(chain: okhttp3.Interceptor.Chain): okhttp3.Response {
-        val request = chain.request()
-        return try {
-            chain.proceed(request)
-        } catch (e: java.io.IOException) {
-            val originalHost = request.url.host
-            if (originalHost == "127.0.0.1") {
-                val fallbackUrl = request.url.newBuilder()
-                    .host("10.0.2.2")
-                    .build()
-                val fallbackRequest = request.newBuilder()
-                    .url(fallbackUrl)
-                    .build()
-                chain.proceed(fallbackRequest)
-            } else {
-                throw e
+        val originalRequest = chain.request()
+        val hostsToTry = linkedSetOf<String>()
+
+        // 1. Priorizar el host que ya confirmamos que responde
+        workingHost?.let { hostsToTry.add(it) }
+
+        // 2. Agregar los candidatos estándar (emulador, LAN WiFi, loopback)
+        hostsToTry.addAll(CANDIDATE_HOSTS)
+        hostsToTry.add(originalRequest.url.host)
+
+        var lastException: java.io.IOException? = null
+        for (host in hostsToTry) {
+            val targetUrl = originalRequest.url.newBuilder().host(host).build()
+            val newRequest = originalRequest.newBuilder().url(targetUrl).build()
+            try {
+                val response = chain.proceed(newRequest)
+                workingHost = host
+                return response
+            } catch (e: java.io.IOException) {
+                lastException = e
+                android.util.Log.w("ApiClient", "No responde host $host:8010 -> ${e.message}")
             }
         }
+        throw lastException ?: java.io.IOException("No fue posible conectar con ningún host: $hostsToTry")
     }
 }
 
 object ApiClient {
     /**
      * URL BASE DE LA API DE CONATACOCH:
-     * - Emulador o teléfono por USB: `adb reverse tcp:8010 tcp:8010` y esta URL (127.0.0.1).
-     * - Emulador sin adb reverse: http://10.0.2.2:8010/api/ (fallback automático integrado).
-     * - Teléfono por WiFi: http://<IP-DEL-PC>:8010/api/ y abrir el 8010 en el firewall.
+     * - Emulador Android: 10.0.2.2:8010 (rápido y nativo)
+     * - Dispositivo físico en Wi-Fi: 192.168.1.23:8010
+     * - Loopback local / adb reverse: 127.0.0.1:8010
      */
-    const val BASE_URL: String = "http://127.0.0.1:8010/api/"
+    const val BASE_URL: String = "http://10.0.2.2:8010/api/"
 
     private val loggingInterceptor = HttpLoggingInterceptor().apply {
         level = HttpLoggingInterceptor.Level.BODY
     }
 
     private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(5, TimeUnit.SECONDS)
-        .readTimeout(10, TimeUnit.SECONDS)
-        .writeTimeout(10, TimeUnit.SECONDS)
+        .connectTimeout(3, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .writeTimeout(8, TimeUnit.SECONDS)
         .addInterceptor(FallbackHostInterceptor())
         .addInterceptor(loggingInterceptor)
         .build()

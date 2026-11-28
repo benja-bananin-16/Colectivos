@@ -6,6 +6,7 @@
         <item name="colorPrimary">@color/brand_green</item>
         <item name="colorOnPrimary">@color/white</item>
         <item name="colorSecondary">@color/text_secondary</item>
+        <item name="colorSecondaryContainer">@color/card_border</item>
     </style>
 
     <style name="Theme.Colectivos" parent="Base.Theme.Colectivos" />

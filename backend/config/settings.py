@@ -60,9 +60,8 @@ USE_TZ = True
 # Archivos estáticos
 STATIC_URL = 'static/'
 
-# CORS - permitir desarrollo frontend (Vite / React en 5173)
-cors_origins_env = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173')
-CORS_ALLOWED_ORIGINS = [o.strip() for o in cors_origins_env.split(',') if o.strip()]
+# CORS - permitir desarrollo frontend (Vite / React en 5173 u otros)
+CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_CREDENTIALS = True
 
 # Django REST Framework
@@ -88,6 +87,9 @@ try:
         db=MONGODB_NAME,
         host=MONGODB_URI,
         alias='default',
+        serverSelectionTimeoutMS=1000,
+        connectTimeoutMS=1000,
+        socketTimeoutMS=2000,
     )
 except Exception as exc:
     print(f"[MongoDB] Advertencia al conectar: {exc}")

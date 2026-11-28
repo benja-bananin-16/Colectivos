@@ -12,9 +12,9 @@ from apps.conductores.views import (
     LineaDetailView,
     ConductorSeleccionarLineaView,
 )
-from apps.operacion.views import ViajeListCreateView, ViajeFinalizarView, AlertaPanicoCreateView
+from apps.operacion.views import ViajeListCreateView, ViajeFinalizarView, ViajeDetailView, AlertaPanicoCreateView
 from apps.finanzas.views import PagoListView, PagoResumenView, CuotaListView
-from apps.incidentes.views import IncidenteListCreateView
+from apps.incidentes.views import IncidenteListCreateView, IncidenteDetailView
 
 urlpatterns = [
     # Entrada informativa del backend
@@ -41,7 +41,11 @@ urlpatterns = [
     # Operación y Viajes
     re_path(r'^api/viajes/?$', ViajeListCreateView.as_view(), name='viajes-list-create'),
     re_path(r'^api/viajes/(?P<pk>[^/]+)/finalizar/?$', ViajeFinalizarView.as_view(), name='viajes-finalizar'),
+    re_path(r'^api/viajes/(?P<pk>[^/]+)/?$', ViajeDetailView.as_view(), name='viajes-detail'),
     re_path(r'^api/panic/?$', AlertaPanicoCreateView.as_view(), name='panic-alert'),
+
+    # Central y Comunicaciones (Chat Conductor/Pasajero/Admin)
+    re_path(r'^api/central/', include('apps.operacion.central_urls')),
 
     # Finanzas
     re_path(r'^api/pagos/resumen/?$', PagoResumenView.as_view(), name='pagos-resumen'),
@@ -50,4 +54,5 @@ urlpatterns = [
 
     # Incidentes
     re_path(r'^api/incidentes/?$', IncidenteListCreateView.as_view(), name='incidentes-list-create'),
+    re_path(r'^api/incidentes/(?P<pk>[^/]+)/?$', IncidenteDetailView.as_view(), name='incidentes-detail'),
 ]

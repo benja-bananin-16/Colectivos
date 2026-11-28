@@ -6,373 +6,287 @@
     android:layout_height="match_parent"
     android:background="@color/bg_dark">
 
-    <ScrollView
-        android:layout_width="match_parent"
+    <!-- 1. MAPA EN PANTALLA COMPLETA (SIN BORDES NI MÁRGENES) -->
+    <org.osmdroid.views.MapView
+        android:id="@+id/map_view"
+        android:layout_width="0dp"
         android:layout_height="0dp"
         app:layout_constraintTop_toTopOf="parent"
         app:layout_constraintBottom_toTopOf="@id/bottom_nav"
-        android:fillViewport="true">
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
+
+    <!-- 2. TARJETA FLOTANTE SUPERIOR: INFORMACIÓN DE RUTA Y CONTROL -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_header_flotante"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="36dp"
+        app:cardBackgroundColor="#E6101D16"
+        app:cardCornerRadius="16dp"
+        app:strokeColor="#3300A859"
+        app:strokeWidth="1.5dp"
+        app:cardElevation="8dp"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingTop="32dp"
-            android:paddingBottom="90dp">
+            android:orientation="horizontal"
+            android:padding="12dp"
+            android:gravity="center_vertical">
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/tv_badge_linea_top"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_badge_yellow"
+                android:gravity="center"
+                android:textColor="@color/white"
+                android:textStyle="bold"
+                android:textSize="18sp"
+                tools:text="105"/>
+
+            <LinearLayout
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:text="Tu ruta"
-                android:textColor="@color/text_primary"
-                android:textSize="28sp"
-                android:textStyle="bold" />
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
 
-            <!-- Map Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="320dp"
-                android:layout_marginTop="24dp"
-                app:cardBackgroundColor="@color/card_bg"
-                app:cardCornerRadius="16dp"
-                app:strokeColor="@color/card_border"
-                app:strokeWidth="1dp">
+                <TextView
+                    android:id="@+id/tv_route_top_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/white"
+                    android:textStyle="bold"
+                    android:textSize="15sp"
+                    tools:text="Línea 105 · AGRETACOMBO"/>
 
-                <FrameLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent">
+                <TextView
+                    android:id="@+id/tv_route_top_dest"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:layout_marginTop="2dp"
+                    tools:text="Av. Manso ↔ Circunvalación Sta. Teresa"/>
 
-                    <org.osmdroid.views.MapView
-                        android:id="@+id/map_view"
-                        android:layout_width="match_parent"
-                        android:layout_height="match_parent" />
-
-                    <!-- Overlay Badge LÍNEA 12 VIVO -->
-                    <com.google.android.material.card.MaterialCardView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_margin="16dp"
-                        app:cardBackgroundColor="#222222"
-                        app:cardCornerRadius="8dp"
-                        app:strokeWidth="1dp"
-                        app:strokeColor="#444444"
-                        android:layout_gravity="top|start">
-                        <LinearLayout
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:paddingHorizontal="12dp"
-                            android:paddingVertical="6dp"
-                            android:gravity="center_vertical"
-                            android:orientation="horizontal">
-                            <View
-                                android:layout_width="8dp"
-                                android:layout_height="8dp"
-                                android:background="@drawable/ic_dot_green"
-                                android:layout_marginEnd="8dp"/>
-                            <TextView
-                                android:id="@+id/tv_badge_mapa"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="LÍNEA 105 · VIVO"
-                                android:textColor="@color/text_primary"
-                                android:textSize="12sp"
-                                android:textStyle="bold" />
-                        </LinearLayout>
-                    </com.google.android.material.card.MaterialCardView>
-                </FrameLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Route Info Card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                app:cardBackgroundColor="@color/card_bg"
-                app:cardCornerRadius="16dp"
-                app:strokeColor="@color/card_border"
-                app:strokeWidth="1dp">
-
-                <androidx.constraintlayout.widget.ConstraintLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginTop="4dp">
 
                     <View
-                        android:id="@+id/border_route"
-                        android:layout_width="4dp"
-                        android:layout_height="0dp"
-                        android:background="@color/brand_yellow"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintStart_toStartOf="parent" />
+                        android:layout_width="8dp"
+                        android:layout_height="8dp"
+                        android:background="@drawable/ic_dot_green"
+                        android:layout_marginEnd="6dp"/>
 
                     <TextView
-                        android:id="@+id/tv_route_label"
+                        android:id="@+id/tv_status_vivo"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Línea 12 · Recorrido"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp"
-                        android:textStyle="bold"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginTop="16dp"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintStart_toEndOf="@id/border_route" />
+                        android:text="EN LÍNEA · NAVEGACIÓN ACTIVA"
+                        android:textColor="@color/brand_green"
+                        android:textSize="11sp"
+                        android:textStyle="bold"/>
+                </LinearLayout>
+            </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/tv_route_name"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:text="Plaza Ñuñoa → Estación Central"
-                        android:textColor="@color/text_primary"
-                        android:textSize="20sp"
-                        android:textStyle="bold"
-                        android:layout_marginStart="16dp"
-                        android:layout_marginTop="4dp"
-                        android:layout_marginEnd="16dp"
-                        android:layout_marginBottom="16dp"
-                        app:layout_constraintTop_toBottomOf="@id/tv_route_label"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintStart_toEndOf="@id/border_route"
-                        app:layout_constraintEnd_toStartOf="@id/ll_eta" />
+            <ImageView
+                android:id="@+id/btn_accessibility_route"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:src="@drawable/ic_accessibility"
+                android:background="@drawable/bg_accessibility_badge"
+                android:padding="8dp"
+                android:layout_marginEnd="8dp"
+                app:tint="@color/brand_green"
+                android:contentDescription="Accesibilidad y tamaño de letra"/>
 
-                    <LinearLayout
-                        android:id="@+id/ll_eta"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:gravity="end"
-                        android:layout_marginEnd="16dp"
-                        app:layout_constraintTop_toTopOf="parent"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintEnd_toEndOf="parent">
+            <ImageView
+                android:id="@+id/btn_center_map"
+                android:layout_width="38dp"
+                android:layout_height="38dp"
+                android:src="@drawable/ic_location"
+                android:background="@drawable/bg_capacity_card"
+                android:padding="8dp"
+                app:tint="@color/brand_green"
+                android:contentDescription="Centrar mapa"/>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="Llegada\nest."
-                            android:textColor="@color/text_secondary"
-                            android:textSize="12sp"
-                            android:gravity="end"
-                            android:textStyle="bold" />
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="6 min"
-                            android:textColor="@color/text_primary"
-                            android:textSize="18sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-                </androidx.constraintlayout.widget.ConstraintLayout>
-            </com.google.android.material.card.MaterialCardView>
+    <!-- 3. BOTÓN PÍLDORA FLOTANTE PARA PETICIONES ACTIVAS -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/btn_toggle_peticiones"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        app:cardBackgroundColor="#E600A859"
+        app:cardCornerRadius="20dp"
+        app:cardElevation="8dp"
+        app:strokeWidth="0dp"
+        android:visibility="gone"
+        tools:visibility="visible"
+        app:layout_constraintTop_toBottomOf="@id/card_header_flotante"
+        app:layout_constraintStart_toStartOf="@id/card_header_flotante">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="7dp"
+            android:gravity="center_vertical">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/ic_bell"
+                app:tint="@color/white"
+                android:layout_marginEnd="6dp"/>
 
             <TextView
+                android:id="@+id/tv_peticiones_count_pill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Paradas del recorrido"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp"
+                android:text="1 pasajero esperando"
+                android:textColor="@color/white"
                 android:textStyle="bold"
-                android:layout_marginTop="24dp" />
-
-            <LinearLayout
-                android:id="@+id/ll_paradas_dinamicas"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-
-            <!-- Stop 1 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="@drawable/bg_circle_gray"
-                    android:text="1"
-                    android:textColor="@color/text_secondary"
-                    android:gravity="center"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="16dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Plaza Ñuñoa"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Salida registrada · 09:12"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/card_border"
-                android:layout_marginTop="16dp" />
-
-            <!-- Stop 2 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="@drawable/bg_circle_gray"
-                    android:text="2"
-                    android:textColor="@color/text_secondary"
-                    android:gravity="center"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="16dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Av. Irarrázaval / Salvador"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="2 pasajeros embarcados"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/card_border"
-                android:layout_marginTop="16dp" />
-
-            <!-- Stop 3 (Active) -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="@drawable/bg_circle_yellow"
-                    android:text="3"
-                    android:textColor="@color/white"
-                    android:gravity="center"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="16dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Plaza Italia"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Próxima parada · 1 pasajero esperando"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/card_border"
-                android:layout_marginTop="16dp" />
-
-            <!-- Stop 4 -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="16dp"
-                android:gravity="center_vertical">
-
-                <TextView
-                    android:layout_width="32dp"
-                    android:layout_height="32dp"
-                    android:background="@drawable/bg_circle_gray"
-                    android:text="4"
-                    android:textColor="@color/text_secondary"
-                    android:gravity="center"
-                    android:textStyle="bold" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:layout_marginStart="16dp">
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Alameda / Cumming"
-                        android:textColor="@color/text_primary"
-                        android:textSize="16sp"
-                        android:textStyle="bold" />
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="Sin solicitudes pendientes"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-                </LinearLayout>
-            </LinearLayout>
-
-            <View
-                android:layout_width="match_parent"
-                android:layout_height="1dp"
-                android:background="@color/card_border"
-                android:layout_marginTop="16dp" />
-
+                android:textSize="12sp"/>
         </LinearLayout>
-    </ScrollView>
+    </com.google.android.material.card.MaterialCardView>
 
-    <!-- Floating Panic Button -->
+    <!-- 4. TARJETA FLOTANTE PARA PETICIÓN DE PASAJERO (ALERTAS QUE VAN LLEGANDO) -->
+    <!-- Ficha de pasajero (match) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_peticion_flotante"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/match_surface"
+        app:cardCornerRadius="22dp"
+        app:cardElevation="24dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/btn_toggle_peticiones"
+        app:strokeWidth="0dp">
+
+        <include layout="@layout/view_match_card" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 5. PANEL FLOTANTE DE PARADEROS EN LA PARTE INFERIOR (VER PARADEROS DEL RECORRIDO) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_paraderos_flotante"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginBottom="12dp"
+        app:cardBackgroundColor="#EE101D16"
+        app:cardCornerRadius="16dp"
+        app:strokeColor="#3300A859"
+        app:strokeWidth="1.5dp"
+        app:cardElevation="8dp"
+        app:layout_constraintBottom_toTopOf="@id/bottom_nav"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@id/btn_panic">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Cabecera del panel de paraderos (Clickable para expandir/colapsar) -->
+            <LinearLayout
+                android:id="@+id/btn_toggle_paraderos_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:padding="12dp"
+                android:gravity="center_vertical"
+                android:clickable="true"
+                android:focusable="true">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="📍"
+                    android:textSize="16sp"
+                    android:layout_marginEnd="8dp"/>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_paraderos_titulo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/white"
+                        android:textStyle="bold"
+                        android:textSize="13sp"
+                        tools:text="Paraderos de tu recorrido (6)"/>
+
+                    <TextView
+                        android:id="@+id/tv_paraderos_subtitulo"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="@color/brand_green"
+                        android:textSize="11sp"
+                        tools:text="Próximo: Silva Chávez · Toca para ver lista"/>
+                </LinearLayout>
+
+                <ImageView
+                    android:id="@+id/iv_arrow_paraderos"
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:src="@drawable/ic_arrow_down"
+                    app:tint="@color/text_secondary"/>
+            </LinearLayout>
+
+            <!-- Lista expandible de Paraderos -->
+            <androidx.core.widget.NestedScrollView
+                android:id="@+id/scroll_paraderos_dinamicos"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxHeight="160dp"
+                android:visibility="gone"
+                tools:visibility="visible">
+
+                <LinearLayout
+                    android:id="@+id/ll_paradas_dinamicas"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingBottom="12dp"/>
+            </androidx.core.widget.NestedScrollView>
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- 6. BOTÓN FLOTANTE DE PÁNICO -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/btn_panic"
-        android:layout_width="80dp"
-        android:layout_height="80dp"
+        android:layout_width="64dp"
+        android:layout_height="64dp"
         app:cardBackgroundColor="@color/panic_red"
-        app:cardCornerRadius="40dp"
+        app:cardCornerRadius="32dp"
         app:strokeWidth="0dp"
-        android:elevation="8dp"
+        app:cardElevation="10dp"
         app:layout_constraintBottom_toTopOf="@id/bottom_nav"
         app:layout_constraintEnd_toEndOf="parent"
-        android:layout_marginEnd="24dp"
-        android:layout_marginBottom="24dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
         android:clickable="true"
         android:focusable="true"
         android:contentDescription="@string/panic_button_content_description">
@@ -381,12 +295,15 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:gravity="center"
-            android:text="PÁNICO"
+            android:text="SOS"
             android:textColor="@color/white"
             android:textStyle="bold"
-            android:textSize="14sp" />
+            android:clickable="false"
+            android:focusable="false"
+            android:textSize="16sp" />
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- 7. BARRA DE NAVEGACIÓN INFERIOR -->
     <com.google.android.material.bottomnavigation.BottomNavigationView
         android:id="@+id/bottom_nav"
         android:layout_width="match_parent"
@@ -399,4 +316,3 @@
         app:labelVisibilityMode="labeled" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
-

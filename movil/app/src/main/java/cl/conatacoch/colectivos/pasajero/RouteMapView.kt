@@ -21,12 +21,12 @@ class RouteMapView @JvmOverloads constructor(
     private var locationOverlay: MyLocationNewOverlay? = null
 
     init {
-        // Política de uso de OpenStreetMap: configurar userAgentValue antes de usar el mapa
+        // Optimización de configuración de OpenStreetMap
         Configuration.getInstance().userAgentValue = context.packageName
 
         setTileSource(TileSourceFactory.MAPNIK)
         setMultiTouchControls(true)
-        controller.setZoom(14.5)
+        controller.setZoom(13.0)
 
         // Coordenadas de Santiago de Chile por defecto
         val centroSantiago = GeoPoint(-33.4489, -70.6693)
@@ -38,17 +38,14 @@ class RouteMapView @JvmOverloads constructor(
     private fun setupLocationOverlay(context: Context) {
         try {
             val provider = GpsMyLocationProvider(context)
-            locationOverlay = MyLocationNewOverlay(provider, this).apply {
-                enableMyLocation()
-            }
+            locationOverlay = MyLocationNewOverlay(provider, this)
             overlays.add(locationOverlay)
         } catch (_: Exception) {
-            // Si no hay permisos inmediatos se añade dinámicamente
+            // Manejo silencioso para no bloquear la UI si los servicios de ubicación tardan
         }
     }
 
     fun setColectivos(lista: List<Colectivo>) {
-        // Limpiar marcadores existentes de colectivos (manteniendo el de usuario y overlay)
         markers.forEach { overlays.remove(it) }
         markers.clear()
 
@@ -57,11 +54,18 @@ class RouteMapView @JvmOverloads constructor(
 
         lista.forEach { c ->
             val marker = Marker(this)
-            val lat = baseLat + (c.puntoRutaY - 0.5) * 0.04
-            val lon = baseLon + (c.puntoRutaX - 0.5) * 0.04
-            marker.position = GeoPoint(lat, lon)
-            marker.title = "${c.linea} · ${c.destino}"
-            marker.snippet = "${c.asientosDisponibles} asientos disponibles | Tarifa: $${c.tarifa}"
+            val punto = when (c.id) {
+                "105" -> GeoPoint(-33.6895, -71.2138)
+                "1" -> GeoPoint(-33.4270, -70.6380)
+                "MP" -> GeoPoint(-33.4830, -70.7350)
+                else -> GeoPoint(
+                    baseLat + (c.puntoRutaY - 0.5) * 0.04,
+                    baseLon + (c.puntoRutaX - 0.5) * 0.04
+                )
+            }
+            marker.position = punto
+            marker.title = "${c.linea} · ${c.conductorNombre}"
+            marker.snippet = "${c.asientosDisponibles} asientos libres | Tarifa: $${c.tarifa} (Efectivo o Débito)"
             marker.setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
             overlays.add(marker)
             markers.add(marker)
@@ -75,7 +79,6 @@ class RouteMapView @JvmOverloads constructor(
         controller.setZoom(zoom)
         controller.animateTo(destino)
 
-        // Actualizar o crear marcador de usuario
         markerUsuario?.let { overlays.remove(it) }
         val nuevoMarker = Marker(this).apply {
             position = destino
@@ -93,10 +96,12 @@ class RouteMapView @JvmOverloads constructor(
     }
 
     fun habilitarOverlay() {
-        locationOverlay?.enableMyLocation()
+        try {
+            locationOverlay?.enableMyLocation()
+        } catch (_: Exception) {}
     }
 
     fun centrarUbicacionDefecto() {
-        centrarEnCoordenadas(-33.4489, -70.6693, 14.5)
+        centrarEnCoordenadas(-33.4489, -70.6693, 13.0)
     }
 }

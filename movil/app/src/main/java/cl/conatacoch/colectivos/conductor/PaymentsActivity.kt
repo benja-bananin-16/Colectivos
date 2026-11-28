@@ -3,6 +3,7 @@ package cl.conatacoch.colectivos.conductor
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.view.View
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
@@ -19,6 +20,11 @@ class PaymentsActivity : AppCompatActivity() {
     private lateinit var voiceFeedback: VoiceFeedback
     private lateinit var panicAlertController: PanicAlertController
 
+    override fun onResume() {
+        super.onResume()
+        AccessibilityPreferences.applyTo(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -33,6 +39,9 @@ class PaymentsActivity : AppCompatActivity() {
             insets
         }
 
+        findViewById<View>(R.id.btn_accessibility_top)?.setOnClickListener {
+            AccessibilityPreferences.showAccessibilityDialog(this)
+        }
         setupBottomNav()
         setupPanicButton()
         setupTabs()
@@ -103,10 +112,15 @@ class PaymentsActivity : AppCompatActivity() {
                     finish()
                     true
                 }
-                else -> {
-                    Toast.makeText(this, "Función disponible próximamente", Toast.LENGTH_SHORT).show()
-                    false
+                                R.id.nav_chat -> {
+                    val intent = Intent(this, cl.conatacoch.colectivos.chat.CentralChatActivity::class.java)
+                    intent.putExtra(cl.conatacoch.colectivos.chat.CentralChatActivity.EXTRA_ROL, "CONDUCTOR")
+                    startActivity(intent)
+                    overridePendingTransition(0, 0)
+                    finish()
+                    true
                 }
+                else -> false
             }
         }
     }

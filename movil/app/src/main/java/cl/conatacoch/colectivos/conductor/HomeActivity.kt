@@ -23,14 +23,21 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import cl.conatacoch.colectivos.R
+import android.os.Handler
+import android.os.Looper
+import android.widget.ImageView
+import cl.conatacoch.colectivos.data.SolicitudViaje
+import cl.conatacoch.colectivos.data.SolicitudesManager
+import cl.conatacoch.colectivos.utils.NotificationHelper
 import cl.conatacoch.colectivos.data.ApiClient
+import cl.conatacoch.colectivos.data.AsientosManager
 import cl.conatacoch.colectivos.data.RutaResponse
 import cl.conatacoch.colectivos.data.SeleccionarLineaRequest
 import cl.conatacoch.colectivos.data.SessionStore
 
 class HomeActivity : AppCompatActivity() {
 
-    private var seats = 2
+    private var seats = 4
     private lateinit var sessionStore: SessionStore
     private lateinit var voiceFeedback: VoiceFeedback
     private lateinit var panicAlertController: PanicAlertController
@@ -59,6 +66,7 @@ class HomeActivity : AppCompatActivity() {
         }
 
         sessionStore = SessionStore(this)
+        seats = sessionStore.getAsientosDisponibles()
         voiceFeedback = VoiceFeedback(this)
         panicAlertController = PanicAlertController(this, this, sessionStore, voiceFeedback)
         voiceCommandManager = VoiceCommandManager(this, voiceFeedback, ::handleVoiceAction)
@@ -67,12 +75,26 @@ class HomeActivity : AppCompatActivity() {
         if (!nombreUsuario.isNullOrEmpty()) {
             findViewById<TextView>(R.id.tv_name)?.text = nombreUsuario
         }
+        findViewById<TextView>(R.id.tv_avatar_conductor)?.text = MatchUi.iniciales(nombreUsuario)
+
+        // Mostrar vehículo del conductor
+        val tvAsientosMovil = findViewById<TextView>(R.id.tv_asientos_movil)
+        val rutUsuario = sessionStore.getUserRut() ?: ""
+        val movilInfo = when {
+            rutUsuario.contains("14.832") || rutUsuario.contains("rodrigo") -> "Móvil BB·CL 11 (Nissan Versa)"
+            rutUsuario.contains("16.294") || rutUsuario.contains("carlos") -> "Móvil CF·RD 88 (Toyota Yaris)"
+            rutUsuario.contains("18.105") || rutUsuario.contains("alejandra") -> "Móvil KJ·TP 42 (Chevrolet Sail)"
+            else -> "Móvil Oficial · Capacidad 4"
+        }
+        tvAsientosMovil?.text = movilInfo
 
         setupButtons()
         setupVoiceCommands()
         setupRutaActual()
         setupEstadoTurnoUI()
         cargarRutasDesdeBackend()
+        NotificationHelper.crearCanalSiEsNecesario(this)
+        iniciarMonitoreoSolicitudes()
     }
 
     private fun setupEstadoTurnoUI() {
@@ -80,6 +102,43 @@ class HomeActivity : AppCompatActivity() {
         val estadoActual = sessionStore.getEstadoConductor()
         actualizarEstadoVisual(estadoActual, turnoActivo)
     }
+
+    fun mostrarAlertaPanicoVisual(mensaje: String = "🚨 ALERTA DE PÁNICO ACTIVA") {
+
+        val cardStatusBadge = findViewById<com.google.android.material.card.MaterialCardView>(R.id.card_status_badge)
+
+        val dotStatusBadge = findViewById<android.view.View>(R.id.dot_status_badge)
+
+        val tvStatusBadge = findViewById<android.widget.TextView>(R.id.tv_status_badge)
+
+        val borderTurno = findViewById<android.view.View>(R.id.border_turno)
+
+        val tvTurnoTime = findViewById<android.widget.TextView>(R.id.tv_turno_time)
+
+        val colorRojo = android.graphics.Color.parseColor("#FF4D3D")
+
+        val colorRojoBg = android.graphics.Color.parseColor("#331414")
+
+
+
+        tvStatusBadge?.text = mensaje
+
+        tvStatusBadge?.setTextColor(colorRojo)
+
+        dotStatusBadge?.backgroundTintList = android.content.res.ColorStateList.valueOf(colorRojo)
+
+        cardStatusBadge?.setCardBackgroundColor(colorRojoBg)
+
+        cardStatusBadge?.strokeColor = colorRojo
+
+        borderTurno?.setBackgroundColor(colorRojo)
+
+        tvTurnoTime?.text = "Señal de emergencia emitida a la Central de Seguridad"
+
+    }
+
+
+
 
     private fun actualizarEstadoVisual(estado: String, turnoActivo: Boolean) {
         val cardStatusBadge = findViewById<MaterialCardView>(R.id.card_status_badge)
@@ -108,9 +167,9 @@ class HomeActivity : AppCompatActivity() {
 
             borderTurno?.setBackgroundColor(colorGris)
             tvTurnoTime?.text = "Sin turno activo"
-            tvTurnoPos?.text = "Presiona Iniciar para comenzar a recibir pasajeros"
+            tvTurnoPos?.text = "Inicia tu turno para recibir pasajeros"
 
-            btnTurno?.text = "Iniciar"
+            btnTurno?.text = "Iniciar turno"
             btnTurno?.backgroundTintList = ColorStateList.valueOf(colorVerde)
         } else if (estado == "EN_LINEA") {
             // Estado: EN LÍNEA (ACTIVO)
@@ -125,7 +184,7 @@ class HomeActivity : AppCompatActivity() {
             tvTurnoTime?.text = "Activo desde $horaInicio • En recorrido"
             tvTurnoPos?.text = "Posición en la fila virtual: 1° lugar"
 
-            btnTurno?.text = "Finalizar"
+            btnTurno?.text = "Finalizar turno"
             btnTurno?.backgroundTintList = ColorStateList.valueOf(colorRojo)
         } else {
             // Estado: OCUPADO
@@ -139,10 +198,48 @@ class HomeActivity : AppCompatActivity() {
             tvTurnoTime?.text = "Vehículo completo · En ruta"
             tvTurnoPos?.text = "Fuera de fila temporalmente"
 
-            btnTurno?.text = "Finalizar"
+            btnTurno?.text = "Finalizar turno"
             btnTurno?.backgroundTintList = ColorStateList.valueOf(colorRojo)
         }
 
+        marcarEstadoSeleccionado(if (!turnoActivo) "FUERA_SERVICIO" else estado)
+    }
+
+    /** Resalta en el selector solo el estado actual del móvil. */
+    private fun marcarEstadoSeleccionado(estado: String) {
+        pintarSegmento(R.id.btn_status_online, R.id.dot_seg_online, R.id.tv_seg_online,
+            estado == "EN_LINEA", R.color.brand_green)
+        pintarSegmento(R.id.btn_status_busy, R.id.dot_seg_busy, R.id.tv_seg_busy,
+            estado == "OCUPADO", R.color.brand_green_dark)
+        pintarSegmento(R.id.btn_status_offline, R.id.dot_seg_offline, R.id.tv_seg_offline,
+            estado == "FUERA_SERVICIO", R.color.card_border)
+    }
+
+    private fun pintarSegmento(cardId: Int, dotId: Int, textId: Int, activo: Boolean, fondo: Int) {
+        val colorTexto = getColor(if (activo) R.color.white else R.color.text_secondary)
+        findViewById<MaterialCardView>(cardId)?.apply {
+            setCardBackgroundColor(if (activo) getColor(fondo) else Color.TRANSPARENT)
+            isSelected = activo
+        }
+        findViewById<View>(dotId)?.backgroundTintList = ColorStateList.valueOf(colorTexto)
+        findViewById<TextView>(textId)?.setTextColor(colorTexto)
+    }
+
+    /** Guarda los asientos y los publica para que el pasajero los vea. */
+    private fun guardarAsientos() {
+        sessionStore.setAsientosDisponibles(seats)
+        pintarAsientos()
+        AsientosManager.publicar(this, sessionStore.getUserRut(), seats)
+    }
+
+    /** Dibuja los 4 asientos: verde = libre, gris = ocupado. */
+    private fun pintarAsientos() {
+        findViewById<TextView>(R.id.tv_seats)?.text = seats.toString()
+        listOf(R.id.iv_seat_1, R.id.iv_seat_2, R.id.iv_seat_3, R.id.iv_seat_4)
+            .forEachIndexed { indice, id ->
+                val color = if (indice < seats) R.color.brand_green else R.color.card_border
+                findViewById<ImageView>(id)?.imageTintList = ColorStateList.valueOf(getColor(color))
+            }
     }
 
     private fun iniciarTurno() {
@@ -215,17 +312,30 @@ class HomeActivity : AppCompatActivity() {
                 if (response.isSuccessful && !response.body().isNullOrEmpty()) {
                     val lineasApi = response.body()!!
                     rutasDisponibles = lineasApi.map { r ->
-                        val nro = r.nroLinea ?: r.nombre.filter { it.isDigit() }.ifEmpty { "1" }
+                        val nombreNorm = r.nombre.lowercase()
+                        val nroNorm = (r.nroLinea ?: "").lowercase()
+                        val idNormalizado = when {
+                            nroNorm.contains("105") || nombreNorm.contains("105") -> "105"
+                            (nroNorm == "1" || nombreNorm.contains("línea 1") || nombreNorm.contains("linea 1") || nombreNorm.contains("tratcen")) && !nombreNorm.contains("105") -> "1"
+                            nombreNorm.contains("maria") || nombreNorm.contains("maría") || nombreNorm.contains("pinto") || (r.codigoRecorrido ?: "").contains("500007") -> "MP"
+                            else -> r.nroLinea?.ifEmpty { "1" } ?: "1"
+                        }
+                        val nroDisplay = when (idNormalizado) {
+                            "105" -> "105"
+                            "1" -> "1"
+                            "MP" -> "MP"
+                            else -> r.nroLinea ?: "1"
+                        }
                         RutaSimple(
-                            id = r.id ?: nro,
+                            id = idNormalizado,
                             nombre = r.nombre,
-                            nroLinea = nro,
+                            nroLinea = nroDisplay,
                             codigo = r.codigoRecorrido ?: ""
                         )
                     }
                 }
             } catch (_: Exception) {
-                // Si está offline o error de red, mantiene las 3 rutas precargadas de rutas_rm_3
+                // Si está offline o error de red, mantiene las 3 rutas precargadas
             }
         }
     }
@@ -267,27 +377,28 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun setupButtons() {
-        val tvSeats = findViewById<TextView>(R.id.tv_seats)
-        val btnMinus = findViewById<MaterialCardView>(R.id.btn_minus)
-        val btnPlus = findViewById<MaterialCardView>(R.id.btn_plus)
+        pintarAsientos()
 
-        btnMinus.setOnClickListener {
+        findViewById<View>(R.id.btn_minus)?.setOnClickListener {
             if (seats > 0) {
                 seats--
-                tvSeats.text = seats.toString()
+                guardarAsientos()
             }
         }
 
-        btnPlus.setOnClickListener {
+        findViewById<View>(R.id.btn_plus)?.setOnClickListener {
             if (seats < 4) {
                 seats++
-                tvSeats.text = seats.toString()
+                guardarAsientos()
             }
         }
 
         // Selección de ruta
         findViewById<MaterialButton>(R.id.btn_elegir_ruta)?.setOnClickListener {
             mostrarDialogoSeleccionarRuta()
+        }
+        findViewById<View>(R.id.btn_accessibility_top)?.setOnClickListener {
+            AccessibilityPreferences.showAccessibilityDialog(this)
         }
         findViewById<MaterialCardView>(R.id.card_linea_badge)?.setOnClickListener {
             mostrarDialogoSeleccionarRuta()
@@ -328,6 +439,7 @@ class HomeActivity : AppCompatActivity() {
         }
 
         panicAlertController.bind(findViewById(R.id.btn_panic))
+        findViewById<android.view.View?>(R.id.card_panic)?.let { panicAlertController.bind(it) }
 
         // Botón Iniciar / Finalizar Turno dinámico
         val btnTurnoToggle = findViewById<MaterialButton>(R.id.btn_finalizar)
@@ -408,16 +520,119 @@ class HomeActivity : AppCompatActivity() {
                     finish()
                     true
                 }
-                else -> {
-                    Toast.makeText(this, "Función disponible próximamente", Toast.LENGTH_SHORT).show()
-                    false
+                                R.id.nav_chat -> {
+                    val intent = Intent(this, cl.conatacoch.colectivos.chat.CentralChatActivity::class.java)
+                    intent.putExtra(cl.conatacoch.colectivos.chat.CentralChatActivity.EXTRA_ROL, "CONDUCTOR")
+                    startActivity(intent)
+                    overridePendingTransition(0, 0)
+                    finish()
+                    true
                 }
+                else -> false
             }
 
         }
     }
 
+
+    private var solicitudesHandler: Handler? = null
+    private var solicitudesRunnable: Runnable? = null
+    private var ultimaSolicitudNotificadaId: String? = null
+    private var solicitudDescartadaId: String? = null
+
+    private fun iniciarMonitoreoSolicitudes() {
+        solicitudesHandler = Handler(Looper.getMainLooper())
+        solicitudesRunnable = object : Runnable {
+            override fun run() {
+                verificarSolicitudesNuevas()
+                solicitudesHandler?.postDelayed(this, 2500)
+            }
+        }
+        solicitudesHandler?.post(solicitudesRunnable!!)
+    }
+
+    private fun verificarSolicitudesNuevas() {
+        val rutaId = sessionStore.getSelectedRouteId() ?: "105"
+        val conductorNombre = sessionStore.getUserName()
+        lifecycleScope.launch {
+            val pendientes = SolicitudesManager.sincronizarConBackend(
+                context = this@HomeActivity,
+                lineaIdFiltro = rutaId,
+                conductorFiltro = conductorNombre
+            )
+            actualizarSolicitudesHome(pendientes)
+        }
+    }
+
+    private fun actualizarSolicitudesHome(pendientes: List<SolicitudViaje>) {
+        val cardPeticion = findViewById<MaterialCardView>(R.id.card_peticion_home) ?: return
+        if (pendientes.isEmpty()) {
+            cardPeticion.visibility = View.GONE
+            return
+        }
+
+        val solicitud = pendientes.first()
+
+        // Si el conductor ya cerró manualmente esta solicitud específica, no volver a mostrarla
+        if (solicitud.id == solicitudDescartadaId) {
+            cardPeticion.visibility = View.GONE
+            return
+        }
+
+        if (solicitud.id != ultimaSolicitudNotificadaId) {
+            ultimaSolicitudNotificadaId = solicitud.id
+            cardPeticion.visibility = View.VISIBLE
+
+            val mensajeVoz = if (solicitud.metodoPago == "EFECTIVO") {
+                "Atención conductor. Nueva solicitud de viaje en ${solicitud.paraderoNombre}. Pago en efectivo por ${solicitud.tarifa} pesos."
+            } else {
+                "Atención conductor. Nueva reserva pagada con RutPay en ${solicitud.paraderoNombre}."
+            }
+            voiceFeedback.speak(mensajeVoz)
+            NotificationHelper.notificarNuevaSolicitud(this, solicitud)
+        }
+
+        MatchUi.enlazar(cardPeticion, solicitud)
+        val btnAceptar = cardPeticion.findViewById<MaterialButton>(R.id.match_btn_aceptar)
+        val btnVerRuta = cardPeticion.findViewById<MaterialButton>(R.id.match_btn_secundario)
+        val btnCerrar = cardPeticion.findViewById<ImageView>(R.id.match_btn_cerrar)
+
+        btnCerrar?.setOnClickListener {
+            solicitudDescartadaId = solicitud.id
+            cardPeticion.visibility = View.GONE
+        }
+
+        btnAceptar?.setOnClickListener {
+            SolicitudesManager.actualizarEstado(this, solicitud.id, "ACEPTADA")
+            seats = (seats - solicitud.asientos).coerceAtLeast(0)
+            guardarAsientos()
+            voiceFeedback.speak("Solicitud aceptada. Dirigiéndose a ${solicitud.paraderoNombre}")
+            cardPeticion.visibility = View.GONE
+            MatchUi.mostrarConfirmacion(this, solicitud, sessionStore.getUserName(), "Ir a la ruta") {
+                if (!isFinishing && !isDestroyed) {
+                    startActivity(Intent(this, RouteActivity::class.java))
+                    finish()
+                }
+            }
+        }
+
+        btnVerRuta?.setOnClickListener {
+            val intent = Intent(this, RouteActivity::class.java)
+            startActivity(intent)
+            finish()
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AccessibilityPreferences.applyTo(this)
+        seats = sessionStore.getAsientosDisponibles()
+        guardarAsientos()
+        verificarSolicitudesNuevas()
+    }
+
     override fun onDestroy() {
+        solicitudesHandler?.removeCallbacksAndMessages(null)
         voiceCommandManager.release()
         voiceFeedback.close()
         super.onDestroy()
