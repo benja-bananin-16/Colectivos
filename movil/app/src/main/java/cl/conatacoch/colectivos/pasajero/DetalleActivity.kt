@@ -18,6 +18,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import cl.conatacoch.colectivos.data.AsientosManager
+import cl.conatacoch.colectivos.data.EstadoColectivo
 import cl.conatacoch.colectivos.R
 import cl.conatacoch.colectivos.data.SessionStore
 import cl.conatacoch.colectivos.data.SolicitudesManager
@@ -87,6 +88,14 @@ class DetalleActivity : AppCompatActivity() {
         tvSubtituloEfectivo.text = "Pagas $${colectivo.tarifa} directamente al conductor al abordar"
         tvTotalMonto.text = "$${colectivo.tarifa}"
 
+        var reservando = false
+
+        fun aplicarDisponibilidad() {
+            if (reservando) return
+            btnReservar.isEnabled = colectivo.disponible
+            if (!colectivo.disponible) btnReservar.text = "Este conductor ya no está disponible"
+        }
+
         fun actualizarVistaMetodoPago() {
             if (metodoPagoSeleccionado == "EFECTIVO") {
                 filaPagoEfectivo.setBackgroundResource(R.drawable.bg_payment_row_selected)
@@ -111,12 +120,19 @@ class DetalleActivity : AppCompatActivity() {
             }
         }
 
-        // Asientos en tiempo real mientras la pantalla está visible
+        // Disponibilidad y asientos en tiempo real mientras la pantalla está visible
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                fun mostrar(asientos: Map<String, Int>) {
-                    asientos[colectivo.id]?.let { colectivo.asientosDisponibles = it }
-                    tvAsientosDetalle.text = "${colectivo.asientosDisponibles}"
+                fun mostrar(estados: Map<String, EstadoColectivo>) {
+                    val estado = estados[colectivo.id] ?: return
+                    val cambioDisponibilidad = colectivo.disponible != estado.disponible
+                    colectivo.asientosDisponibles = estado.asientos
+                    colectivo.disponible = estado.disponible
+                    tvAsientosDetalle.text = "${estado.asientos}"
+                    if (cambioDisponibilidad && !reservando) {
+                        actualizarVistaMetodoPago()
+                        aplicarDisponibilidad()
+                    }
                 }
                 while (true) {
                     mostrar(AsientosManager.locales(this@DetalleActivity))
@@ -128,6 +144,7 @@ class DetalleActivity : AppCompatActivity() {
 
         // Estado inicial
         actualizarVistaMetodoPago()
+        aplicarDisponibilidad()
 
         btnBack.setOnClickListener { finish() }
         findViewById<View>(R.id.btnAccessibilityDetalle)?.setOnClickListener {
@@ -137,19 +154,26 @@ class DetalleActivity : AppCompatActivity() {
         filaPagoEfectivo.setOnClickListener {
             metodoPagoSeleccionado = "EFECTIVO"
             actualizarVistaMetodoPago()
+            aplicarDisponibilidad()
         }
 
         filaPagoDebito.setOnClickListener {
             metodoPagoSeleccionado = "DEBITO"
             actualizarVistaMetodoPago()
+            aplicarDisponibilidad()
         }
 
         btnReservar.setOnClickListener {
+            if (!colectivo.disponible) {
+                aplicarDisponibilidad()
+                return@setOnClickListener
+            }
             if (colectivo.asientosDisponibles <= 0) {
                 Toast.makeText(this, "No quedan asientos disponibles en este colectivo", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
+            reservando = true
             btnReservar.isEnabled = false
             btnReservar.text = if (metodoPagoSeleccionado == "EFECTIVO") {
                 "Confirmando reserva en efectivo..."
@@ -158,6 +182,13 @@ class DetalleActivity : AppCompatActivity() {
             }
 
             Handler(Looper.getMainLooper()).postDelayed({
+                // Pudo quedar inactivo mientras se confirmaba
+                if (!colectivo.disponible) {
+                    reservando = false
+                    aplicarDisponibilidad()
+                    return@postDelayed
+                }
+
                 SolicitudesManager.registrarSolicitud(
                     context = this,
                     pasajeroNombre = "Pasajero",

@@ -1,6 +1,7 @@
 package cl.conatacoch.colectivos.data
 
 import android.content.Context
+import android.content.SharedPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -9,8 +10,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+data class EstadoColectivo(val asientos: Int, val disponible: Boolean)
+
 /**
- * Asientos libres de cada colectivo, compartidos entre conductor y pasajero.
+ * Disponibilidad y asientos libres de cada colectivo, compartidos entre conductor y pasajero.
  * El conductor es quien los modifica. Se guardan en el backend y, como respaldo
  * para probar en un solo teléfono sin servidor, también en el dispositivo.
  */
@@ -39,23 +42,39 @@ object AsientosManager {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun leerLocal(context: Context, colectivoId: String): Int =
-        prefs(context).getInt(colectivoId, CAPACIDAD)
+    fun leerLocal(context: Context, colectivoId: String): EstadoColectivo =
+        EstadoColectivo(
+            asientos = prefs(context).getInt(colectivoId, CAPACIDAD),
+            disponible = prefs(context).getBoolean(claveActivo(colectivoId), false)
+        )
 
-    /** Publica los asientos del conductor: al instante en el teléfono y luego en el backend. */
-    fun publicar(context: Context, rutConductor: String?, asientos: Int) {
-        val colectivoId = colectivoIdDeConductor(rutConductor) ?: return
+    private fun claveActivo(colectivoId: String) = "activo_$colectivoId"
+
+    private fun guardarLocal(editor: SharedPreferences.Editor, id: String, estado: EstadoColectivo) {
+        editor.putInt(id, estado.asientos).putBoolean(claveActivo(id), estado.disponible)
+    }
+
+    /** Publica el estado del conductor: al instante en el teléfono y luego en el backend. */
+    fun publicar(context: Context, sesion: SessionStore) {
+        val colectivoId = colectivoIdDeConductor(sesion.getUserRut()) ?: return
         val rutBackend = RUT_POR_COLECTIVO.getValue(colectivoId)
         val appContext = context.applicationContext
-        prefs(appContext).edit().putInt(colectivoId, asientos).apply()
+        val editor = prefs(appContext).edit()
+        guardarLocal(
+            editor,
+            colectivoId,
+            EstadoColectivo(sesion.getAsientosDisponibles(), sesion.recibePasajeros())
+        )
+        editor.apply()
 
         scope.launch {
             // En orden y siempre con el último valor, aunque se toque varias veces seguidas
             envio.withLock {
                 try {
-                    ApiClient.service.actualizarAsientos(
+                    val actual = leerLocal(appContext, colectivoId)
+                    ApiClient.service.actualizarEstadoColectivo(
                         rutBackend,
-                        AsientosRequest(leerLocal(appContext, colectivoId))
+                        EstadoColectivoRequest(actual.asientos, actual.disponible)
                     )
                 } catch (_: Exception) {
                     // Sin servidor: queda el valor local y se reenvía en el próximo cambio
@@ -64,15 +83,19 @@ object AsientosManager {
         }
     }
 
-    /** Asientos libres por id de colectivo: del backend si responde; si no, los locales. */
-    suspend fun obtener(context: Context): Map<String, Int> = withContext(Dispatchers.IO) {
+    /** Estado por id de colectivo: del backend si responde; si no, el local. */
+    suspend fun obtener(context: Context): Map<String, EstadoColectivo> = withContext(Dispatchers.IO) {
         try {
             val conductores = ApiClient.service.getConductores(null).body().orEmpty()
             val editor = prefs(context).edit()
             RUT_POR_COLECTIVO.forEach { (colectivoId, rut) ->
-                conductores.firstOrNull { it.usuario?.rut.equals(rut, ignoreCase = true) }
-                    ?.asientosDisponibles
-                    ?.let { editor.putInt(colectivoId, it) }
+                val conductor =
+                    conductores.firstOrNull { it.usuario?.rut.equals(rut, ignoreCase = true) }
+                val asientos = conductor?.asientosDisponibles
+                val disponible = conductor?.recibePasajeros
+                if (asientos != null && disponible != null) {
+                    guardarLocal(editor, colectivoId, EstadoColectivo(asientos, disponible))
+                }
             }
             editor.apply()
         } catch (_: Exception) {
@@ -81,6 +104,6 @@ object AsientosManager {
         locales(context)
     }
 
-    fun locales(context: Context): Map<String, Int> =
+    fun locales(context: Context): Map<String, EstadoColectivo> =
         RUT_POR_COLECTIVO.keys.associateWith { leerLocal(context, it) }
 }

@@ -17,7 +17,8 @@ data class Colectivo(
     val patente: String = "",
     val vehiculo: String = "",
     val nroInterno: String = "",
-    val paraderos: List<String> = emptyList()
+    val paraderos: List<String> = emptyList(),
+    var disponible: Boolean = false
 ) : Serializable
 
 object ColectivoRepository {

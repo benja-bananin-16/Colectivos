@@ -52,6 +52,9 @@ class SessionStore(context: Context) {
         prefs.edit().putString(KEY_ESTADO_CONDUCTOR, estado).apply()
     }
 
+    /** El conductor solo recibe pasajeros con el turno iniciado y en línea. */
+    fun recibePasajeros(): Boolean = isTurnoActivo() && getEstadoConductor() == "EN_LINEA"
+
     fun getAsientosDisponibles(): Int = prefs.getInt(KEY_ASIENTOS_DISPONIBLES, 4)
 
     fun setAsientosDisponibles(asientos: Int) {

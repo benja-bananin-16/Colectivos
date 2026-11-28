@@ -229,7 +229,13 @@ class HomeActivity : AppCompatActivity() {
     private fun guardarAsientos() {
         sessionStore.setAsientosDisponibles(seats)
         pintarAsientos()
-        AsientosManager.publicar(this, sessionStore.getUserRut(), seats)
+        publicarEstado()
+    }
+
+    /** Avisa a los pasajeros si este móvil está activo y cuántos asientos tiene. */
+    private fun publicarEstado() {
+        AsientosManager.publicar(this, sessionStore)
+        verificarSolicitudesNuevas()
     }
 
     /** Dibuja los 4 asientos: verde = libre, gris = ocupado. */
@@ -248,6 +254,7 @@ class HomeActivity : AppCompatActivity() {
         sessionStore.setTurnoInicio(horaActual)
         sessionStore.setEstadoConductor("EN_LINEA")
         actualizarEstadoVisual("EN_LINEA", true)
+        publicarEstado()
         voiceFeedback.speak("Conductor en línea")
 
         val rutaActual = sessionStore.getSelectedRouteName() ?: "tu ruta"
@@ -263,6 +270,7 @@ class HomeActivity : AppCompatActivity() {
                 sessionStore.setEstadoConductor("FUERA_SERVICIO")
                 sessionStore.setTurnoInicio(null)
                 actualizarEstadoVisual("FUERA_SERVICIO", false)
+                publicarEstado()
                 voiceFeedback.speak("Conductor fuera de servicio")
                 Toast.makeText(this, "Turno finalizado. Has quedado fuera de servicio.", Toast.LENGTH_SHORT).show()
             }
@@ -414,6 +422,7 @@ class HomeActivity : AppCompatActivity() {
             } else {
                 sessionStore.setEstadoConductor("EN_LINEA")
                 actualizarEstadoVisual("EN_LINEA", true)
+                publicarEstado()
                 voiceFeedback.speak("Estado en línea")
                 Toast.makeText(this, "Estado: En línea", Toast.LENGTH_SHORT).show()
             }
@@ -425,6 +434,7 @@ class HomeActivity : AppCompatActivity() {
             } else {
                 sessionStore.setEstadoConductor("OCUPADO")
                 actualizarEstadoVisual("OCUPADO", true)
+                publicarEstado()
                 voiceFeedback.speak("Estado ocupado")
                 Toast.makeText(this, "Estado: Ocupado (en recorrido)", Toast.LENGTH_SHORT).show()
             }
@@ -552,6 +562,12 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun verificarSolicitudesNuevas() {
+        if (!sessionStore.recibePasajeros()) {
+            // Al volver a estar en línea, una solicitud aún pendiente se muestra de nuevo
+            ultimaSolicitudNotificadaId = null
+            actualizarSolicitudesHome(emptyList())
+            return
+        }
         val rutaId = sessionStore.getSelectedRouteId() ?: "105"
         val conductorNombre = sessionStore.getUserName()
         lifecycleScope.launch {
@@ -560,7 +576,8 @@ class HomeActivity : AppCompatActivity() {
                 lineaIdFiltro = rutaId,
                 conductorFiltro = conductorNombre
             )
-            actualizarSolicitudesHome(pendientes)
+            // El estado pudo cambiar mientras se consultaba el servidor
+            if (sessionStore.recibePasajeros()) actualizarSolicitudesHome(pendientes)
         }
     }
 

@@ -83,6 +83,11 @@ def normalizar_campos_conductor(data) -> dict:
             raise ValueError("'asientos_disponibles' debe estar entre 0 y 4.")
         resultado['asientos_disponibles'] = asientos
 
+    if 'recibe_pasajeros' in campos:
+        if not isinstance(campos['recibe_pasajeros'], bool):
+            raise ValueError("'recibe_pasajeros' debe ser true o false.")
+        resultado['recibe_pasajeros'] = campos['recibe_pasajeros']
+
     if 'estado' in campos and campos['estado']:
         estado = _ESTADO_PANEL_A_MODELO.get(campos['estado'], campos['estado'])
         validos = Conductor.estado.choices

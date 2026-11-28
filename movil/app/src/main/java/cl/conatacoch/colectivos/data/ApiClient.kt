@@ -110,11 +110,13 @@ data class ConductorResponse(
     @SerializedName("calificacion_promedio") val calificacionPromedio: Double?,
     val usuario: UsuarioResponse?,
     val movil: MovilResponse?,
-    @SerializedName("asientos_disponibles") val asientosDisponibles: Int? = null
+    @SerializedName("asientos_disponibles") val asientosDisponibles: Int? = null,
+    @SerializedName("recibe_pasajeros") val recibePasajeros: Boolean? = null
 )
 
-data class AsientosRequest(
-    @SerializedName("asientos_disponibles") val asientosDisponibles: Int
+data class EstadoColectivoRequest(
+    @SerializedName("asientos_disponibles") val asientosDisponibles: Int,
+    @SerializedName("recibe_pasajeros") val recibePasajeros: Boolean
 )
 
 // Solicitud y respuesta de Viaje / Reserva
@@ -188,9 +190,9 @@ interface ApiService {
     suspend fun getConductores(@Header("Authorization") authHeader: String? = null): Response<List<ConductorResponse>>
 
     @PATCH("conductores/{rut}/")
-    suspend fun actualizarAsientos(
+    suspend fun actualizarEstadoColectivo(
         @Path("rut") rut: String,
-        @Body body: AsientosRequest
+        @Body body: EstadoColectivoRequest
     ): Response<ConductorResponse>
 
     @GET("lineas/")

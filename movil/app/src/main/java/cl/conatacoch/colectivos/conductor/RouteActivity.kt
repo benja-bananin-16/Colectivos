@@ -281,6 +281,11 @@ class RouteActivity : AppCompatActivity() {
     }
 
     private fun verificarSolicitudesNuevas() {
+        if (!sessionStore.recibePasajeros()) {
+            ultimaSolicitudNotificadaId = null
+            actualizarUISolicitudes(emptyList())
+            return
+        }
         val rutaId = sessionStore.getSelectedRouteId() ?: "105"
         val conductorNombre = sessionStore.getUserName()
         lifecycleScope.launch {
@@ -289,7 +294,7 @@ class RouteActivity : AppCompatActivity() {
                 lineaIdFiltro = rutaId,
                 conductorFiltro = conductorNombre
             )
-            actualizarUISolicitudes(pendientes)
+            if (sessionStore.recibePasajeros()) actualizarUISolicitudes(pendientes)
         }
     }
 
@@ -346,7 +351,7 @@ class RouteActivity : AppCompatActivity() {
             SolicitudesManager.actualizarEstado(this, solicitud.id, "ACEPTADA")
             val libres = (sessionStore.getAsientosDisponibles() - solicitud.asientos).coerceAtLeast(0)
             sessionStore.setAsientosDisponibles(libres)
-            cl.conatacoch.colectivos.data.AsientosManager.publicar(this, sessionStore.getUserRut(), libres)
+            cl.conatacoch.colectivos.data.AsientosManager.publicar(this, sessionStore)
             voiceFeedback.speak("Solicitud aceptada. Dirigiéndose a ${solicitud.paraderoNombre}")
             cardPeticion?.visibility = View.GONE
             MatchUi.mostrarConfirmacion(this, solicitud, sessionStore.getUserName(), "Continuar")

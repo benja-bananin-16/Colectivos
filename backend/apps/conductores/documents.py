@@ -144,6 +144,8 @@ class Conductor(Document):
     )
     calificacion_promedio = FloatField(default=5.0)
     asientos_disponibles = IntField(default=4, min_value=0, max_value=4)
+    # True solo mientras el conductor tiene el turno iniciado y está en línea (lo publica la app)
+    recibe_pasajeros = BooleanField(default=False)
 
     meta = {
         'collection': 'conductores',
@@ -179,6 +181,7 @@ class Conductor(Document):
             'estado': self.estado,
             'calificacion_promedio': round(self.calificacion_promedio, 2),
             'asientos_disponibles': self.asientos_disponibles,
+            'recibe_pasajeros': self.recibe_pasajeros,
         }
 
     def __str__(self):

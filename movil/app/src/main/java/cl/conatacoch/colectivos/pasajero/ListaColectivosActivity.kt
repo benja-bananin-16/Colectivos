@@ -30,6 +30,7 @@ import com.google.android.material.chip.ChipGroup
 import kotlinx.coroutines.launch
 import cl.conatacoch.colectivos.R
 import cl.conatacoch.colectivos.data.AsientosManager
+import cl.conatacoch.colectivos.data.EstadoColectivo
 import cl.conatacoch.colectivos.data.SessionStore
 import cl.conatacoch.colectivos.login.LoginActivity
 import cl.conatacoch.colectivos.model.Colectivo
@@ -115,7 +116,6 @@ class ListaColectivosActivity : AppCompatActivity() {
 
         rvColectivos.layoutManager = LinearLayoutManager(this)
         rvColectivos.adapter = adapter
-        routeMapView.setColectivos(listaCompleta)
 
         // Configuración de Paradero y selector
         actualizarTextoParadero(tvTituloParadero)
@@ -174,7 +174,8 @@ class ListaColectivosActivity : AppCompatActivity() {
             routeMapView.habilitarOverlay()
         }
 
-        observarAsientos()
+        aplicarFiltros() // Hasta saber quién está activo no se muestra ninguno
+        observarColectivos()
     }
 
     private fun tienePermisoUbicacion(): Boolean {
@@ -287,7 +288,7 @@ class ListaColectivosActivity : AppCompatActivity() {
                  c.conductorNombre.lowercase().contains(txt) ||
                  c.patente.lowercase().contains(txt)
 
-            matchRuta && matchTexto
+            c.disponible && matchRuta && matchTexto
         }
 
         adapter.actualizarLista(filtrada)
@@ -300,28 +301,33 @@ class ListaColectivosActivity : AppCompatActivity() {
             "pinto" -> "María Pinto"
             else -> "todas las rutas"
         }
-        tvCount?.text = "${filtrada.size} colectivos en $rutaNombre"
+        tvCount?.text = when (filtrada.size) {
+            0 -> "No hay colectivos activos en $rutaNombre"
+            1 -> "1 colectivo en $rutaNombre"
+            else -> "${filtrada.size} colectivos en $rutaNombre"
+        }
     }
 
-    /** Mientras la pantalla está visible, refleja los asientos que marca cada conductor. */
-    private fun observarAsientos() {
+    /** Mientras la pantalla está visible, refleja qué conductores están activos y sus asientos. */
+    private fun observarColectivos() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 while (true) {
-                    mostrarAsientos(AsientosManager.locales(this@ListaColectivosActivity))
-                    mostrarAsientos(AsientosManager.obtener(this@ListaColectivosActivity))
+                    mostrarEstados(AsientosManager.locales(this@ListaColectivosActivity))
+                    mostrarEstados(AsientosManager.obtener(this@ListaColectivosActivity))
                     delay(2500)
                 }
             }
         }
     }
 
-    private fun mostrarAsientos(asientos: Map<String, Int>) {
+    private fun mostrarEstados(estados: Map<String, EstadoColectivo>) {
         var huboCambios = false
         listaCompleta.forEach { colectivo ->
-            val nuevos = asientos[colectivo.id] ?: return@forEach
-            if (colectivo.asientosDisponibles != nuevos) {
-                colectivo.asientosDisponibles = nuevos
+            val estado = estados[colectivo.id] ?: return@forEach
+            if (colectivo.asientosDisponibles != estado.asientos || colectivo.disponible != estado.disponible) {
+                colectivo.asientosDisponibles = estado.asientos
+                colectivo.disponible = estado.disponible
                 huboCambios = true
             }
         }
