@@ -21,9 +21,12 @@ import {
   Eye
 } from 'lucide-react';
 import { mockData } from '../data/mockData';
-import { formatPatente, isValidPatente } from '../utils/sanitizers';
-
-const COMBUSTIBLES = ['Bencina', 'Diésel', 'Híbrido', 'Eléctrico', 'GLP', 'GNC'];
+import { formatPatente, formatNombre } from '../utils/sanitizers';
+import {
+  validarMovil, limpiarTexto, hoyISO, sumarAnios,
+  COMBUSTIBLES, ANIO_MINIMO_MOVIL, anioMaximoMovil
+} from '../utils/validators';
+import FieldError from './FieldError';
 
 const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) => {
   const [searchTerm, setSearchTerm] = useState('');
@@ -49,20 +52,39 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
     estado: 'Activo',
     conductorId: '',
     // Permiso de Circulación
-    permisoComuna: 'Melipilla',
-    permisoFechaOtorgacion: '2026-03-15',
-    permisoVencimiento: '2027-03-31',
+    permisoComuna: '',
+    permisoFechaOtorgacion: '',
+    permisoVencimiento: '',
     // Revisión Técnica
-    revisionPlanta: 'SGS Melipilla AB-1302',
-    revisionComuna: 'Melipilla',
-    revisionVencimiento: '2027-08-30',
+    revisionPlanta: '',
+    revisionComuna: '',
+    revisionVencimiento: '',
     // Seguro Obligatorio (SOAP)
-    seguroCompania: 'BCI Seguros Generales',
-    seguroPrima: '$18.500 CLP (0.48 UF)',
-    seguroVencimiento: '2027-03-31'
+    seguroCompania: '',
+    seguroPrima: '',
+    seguroVencimiento: ''
   };
 
   const [formData, setFormData] = useState(initialForm);
+
+  // Validación: cada error se muestra al salir del campo o al intentar guardar
+  const [tocados, setTocados] = useState({});
+  const [intentoGuardar, setIntentoGuardar] = useState(false);
+
+  const todosLosErrores = validarMovil(formData, { automoviles, conductores, idActual: editingId });
+  const errores = Object.fromEntries(
+    Object.entries(todosLosErrores).filter(([campo]) => intentoGuardar || tocados[campo])
+  );
+
+  const reiniciarValidacion = () => {
+    setTocados({});
+    setIntentoGuardar(false);
+  };
+
+  const propsValidacion = (campo) => ({
+    'aria-invalid': Boolean(errores[campo]),
+    onBlur: handleBlur
+  });
 
   const showNotification = (msg) => {
     setToastMsg(msg);
@@ -72,6 +94,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
   const handleOpenCrear = () => {
     setEditingId(null);
     setFormData(initialForm);
+    reiniciarValidacion();
     setShowModal(true);
   };
 
@@ -98,57 +121,80 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
       seguroPrima: auto.seguroObligatorio?.prima || '',
       seguroVencimiento: auto.seguroObligatorio?.vencimiento || ''
     });
+    reiniciarValidacion();
     setShowModal(true);
   };
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
-    const finalValue = name === 'patente' ? formatPatente(value) : value;
+    let finalValue = value;
+    if (name === 'patente') finalValue = formatPatente(value);
+    if (name === 'numeroInterno') finalValue = value.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+    if (name === 'seguroPrima') finalValue = value.replace(/[^0-9$.,() A-Za-z]/g, '');
     setFormData(prev => ({ ...prev, [name]: finalValue }));
+  };
+
+  const handleBlur = (e) => {
+    const { name, value, type } = e.target;
+    setTocados(prev => ({ ...prev, [name]: true }));
+    if (type === 'text') {
+      const limpio = limpiarTexto(value);
+      if (limpio !== value) setFormData(prev => ({ ...prev, [name]: limpio }));
+    }
+  };
+
+  // Correlativo M-xxx que no esté en uso
+  const siguienteNumeroInterno = () => {
+    const usados = new Set(automoviles.map(a => (a.numeroInterno || '').toUpperCase()));
+    let n = 101;
+    while (usados.has(`M-${n}`)) n += 1;
+    return `M-${n}`;
   };
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    setIntentoGuardar(true);
+
+    if (Object.keys(todosLosErrores).length > 0) {
+      const formulario = e.currentTarget;
+      requestAnimationFrame(() => {
+        const primero = formulario.querySelector('[aria-invalid="true"]');
+        primero?.focus();
+        primero?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+      return;
+    }
 
     const patenteFormateada = formatPatente(formData.patente);
-    if (!patenteFormateada) {
-      alert('La patente es obligatoria.');
-      return;
-    }
-
-    if (!isValidPatente(patenteFormateada)) {
-      alert(`La patente '${patenteFormateada}' no es válida. Debe tener 6 caracteres y formato chileno (ej: BB-CL-11 o AA-12-34).`);
-      return;
-    }
 
     const conductorEncontrado = conductores.find(c => c.id === formData.conductorId);
     const conductorNombre = conductorEncontrado ? conductorEncontrado.nombre : 'Sin Conductor Asignado';
 
     const vehiculoData = {
       patente: patenteFormateada,
-      numeroInterno: formData.numeroInterno.trim() || `M-${Math.floor(100 + Math.random() * 900)}`,
-      marca: formData.marca.trim(),
-      modelo: formData.modelo.trim(),
-      anio: parseInt(formData.anio, 10) || 2022,
+      numeroInterno: limpiarTexto(formData.numeroInterno).toUpperCase() || siguienteNumeroInterno(),
+      marca: limpiarTexto(formData.marca),
+      modelo: limpiarTexto(formData.modelo),
+      anio: Number(formData.anio),
       combustible: formData.combustible,
-      color: formData.color.trim() || 'Blanco',
-      capacidad: parseInt(formData.capacidad, 10) || 4,
+      color: formatNombre(formData.color),
+      capacidad: Number(formData.capacidad),
       estado: formData.estado,
       conductorId: formData.conductorId || null,
       conductorNombre: conductorNombre,
       permisoCirculacion: {
-        comuna: formData.permisoComuna.trim(),
+        comuna: limpiarTexto(formData.permisoComuna),
         fechaOtorgacion: formData.permisoFechaOtorgacion,
         vencimiento: formData.permisoVencimiento
       },
       revisionTecnica: {
-        planta: formData.revisionPlanta.trim(),
-        comuna: formData.revisionComuna.trim(),
+        planta: limpiarTexto(formData.revisionPlanta),
+        comuna: limpiarTexto(formData.revisionComuna),
         vencimiento: formData.revisionVencimiento
       },
       seguroObligatorio: {
-        compania: formData.seguroCompania.trim(),
-        prima: formData.seguroPrima.trim(),
+        compania: limpiarTexto(formData.seguroCompania),
+        prima: limpiarTexto(formData.seguroPrima),
         vencimiento: formData.seguroVencimiento
       }
     };
@@ -157,9 +203,10 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
       setAutomoviles(prev => prev.map(a => a.id === editingId ? { ...vehiculoData, id: editingId } : a));
       showNotification(`Automóvil patente ${patenteFormateada} actualizado correctamente.`);
     } else {
+      const ultimo = Math.max(0, ...automoviles.map(a => Number(String(a.id).replace(/\D/g, '')) || 0));
       const nuevoAuto = {
         ...vehiculoData,
-        id: `AUT-00${automoviles.length + 1}`
+        id: `AUT-${String(ultimo + 1).padStart(3, '0')}`
       };
       setAutomoviles(prev => [nuevoAuto, ...prev]);
       showNotification(`Automóvil patente ${patenteFormateada} registrado con éxito.`);
@@ -250,7 +297,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
             CRUD completo de vehículos según protocolo INACAP: Permiso de Circulación, Revisión Técnica y SOAP.
           </p>
         </div>
-        <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <div className="header-actions">
           <button 
             className="btn btn-outline" 
             onClick={handleRestablecerMock}
@@ -350,7 +397,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
       {/* Tabla de Automóviles */}
       <div className="glass-card">
         <div className="table-container">
-          <table className="data-table">
+          <table className="data-table table-cards">
             <thead>
               <tr>
                 <th>Patente / Móvil</th>
@@ -380,7 +427,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                   return (
                     <tr key={auto.id}>
                       {/* Patente y Móvil */}
-                      <td>
+                      <td className="cell-title">
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                           <span style={{
                             display: 'inline-block',
@@ -404,7 +451,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Marca / Modelo / Año */}
-                      <td>
+                      <td data-label="Vehículo">
                         <div style={{ fontWeight: '700', color: '#0f172a' }}>{auto.marca} {auto.modelo}</div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
                           Año {auto.anio} · Color {auto.color}
@@ -412,7 +459,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Combustible */}
-                      <td>
+                      <td data-label="Combustible">
                         <span style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -430,7 +477,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Conductor Asignado */}
-                      <td>
+                      <td data-label="Conductor">
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                           <User size={14} color="#00a859" />
                           <span style={{ fontSize: '0.85rem', fontWeight: '600', color: '#1e293b' }}>
@@ -440,7 +487,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Permiso de Circulación */}
-                      <td>
+                      <td data-label="Permiso circ.">
                         <div style={{ fontSize: '0.8rem' }}>
                           <span className={semPermiso.badge} style={{ fontSize: '0.7rem' }}>
                             {auto.permisoCirculacion?.vencimiento || 'S/F'}
@@ -452,7 +499,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Revisión Técnica */}
-                      <td>
+                      <td data-label="Rev. técnica">
                         <div style={{ fontSize: '0.8rem' }}>
                           <span className={semRevision.badge} style={{ fontSize: '0.7rem' }}>
                             {auto.revisionTecnica?.vencimiento || 'S/F'}
@@ -464,7 +511,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Seguro SOAP */}
-                      <td>
+                      <td data-label="SOAP">
                         <div style={{ fontSize: '0.8rem' }}>
                           <span className={semSeguro.badge} style={{ fontSize: '0.7rem' }}>
                             {auto.seguroObligatorio?.vencimiento || 'S/F'}
@@ -476,14 +523,14 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       </td>
 
                       {/* Estado */}
-                      <td>
+                      <td data-label="Estado">
                         <span className={`badge ${auto.estado === 'Activo' ? 'success' : auto.estado === 'Mantenimiento' ? 'warning' : 'danger'}`}>
                           {auto.estado}
                         </span>
                       </td>
 
                       {/* Acciones */}
-                      <td style={{ textAlign: 'center' }}>
+                      <td className="cell-actions" style={{ textAlign: 'center' }}>
                         <div style={{ display: 'flex', gap: '0.4rem', justifyContent: 'center' }}>
                           <button
                             className="btn btn-outline"
@@ -538,7 +585,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
               </button>
             </div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               {/* SECCIÓN 1: DATOS BÁSICOS DEL VEHÍCULO */}
               <div style={{ marginBottom: '1.5rem' }}>
                 <h3 style={{ fontSize: '0.95rem', fontWeight: '700', color: 'var(--accent-primary)', marginBottom: '0.8rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
@@ -550,6 +597,8 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="patente"
+                      {...propsValidacion('patente')}
+                      maxLength={8}
                       required
                       placeholder="Ej: BBCL-11 o CF-RD-88"
                       className="form-control"
@@ -557,6 +606,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       onChange={handleInputChange}
                       style={{ textTransform: 'uppercase', fontWeight: '800', letterSpacing: '1px' }}
                     />
+                    <FieldError msg={errores.patente} />
                   </div>
 
                   <div>
@@ -564,12 +614,15 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="marca"
+                      {...propsValidacion('marca')}
+                      maxLength={30}
                       required
                       placeholder="Ej: Nissan, Toyota, Chevrolet"
                       className="form-control"
                       value={formData.marca}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.marca} />
                   </div>
 
                   <div>
@@ -577,12 +630,15 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="modelo"
+                      {...propsValidacion('modelo')}
+                      maxLength={50}
                       required
                       placeholder="Ej: Versa Sense 1.6 MT"
                       className="form-control"
                       value={formData.modelo}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.modelo} />
                   </div>
 
                   <div>
@@ -590,25 +646,61 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="number"
                       name="anio"
+                      {...propsValidacion('anio')}
                       required
-                      min="2010"
-                      max="2027"
+                      min={ANIO_MINIMO_MOVIL}
+                      max={anioMaximoMovil()}
                       className="form-control"
                       value={formData.anio}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.anio} />
                   </div>
 
                   <div>
                     <label className="form-label font-bold">Combustible *</label>
                     <select
                       name="combustible"
+                      {...propsValidacion('combustible')}
                       className="form-control"
                       value={formData.combustible}
                       onChange={handleInputChange}
                     >
                       {COMBUSTIBLES.map(c => <option key={c} value={c}>{c}</option>)}
                     </select>
+                    <FieldError msg={errores.combustible} />
+                  </div>
+
+                  <div>
+                    <label className="form-label font-bold">Color *</label>
+                    <input
+                      type="text"
+                      name="color"
+                      {...propsValidacion('color')}
+                      maxLength={30}
+                      required
+                      placeholder="Ej: Blanco"
+                      className="form-control"
+                      value={formData.color}
+                      onChange={handleInputChange}
+                    />
+                    <FieldError msg={errores.color} />
+                  </div>
+
+                  <div>
+                    <label className="form-label font-bold">Capacidad (pasajeros) *</label>
+                    <input
+                      type="number"
+                      name="capacidad"
+                      {...propsValidacion('capacidad')}
+                      required
+                      min="1"
+                      max="4"
+                      className="form-control"
+                      value={formData.capacidad}
+                      onChange={handleInputChange}
+                    />
+                    <FieldError msg={errores.capacidad} />
                   </div>
 
                   <div>
@@ -616,17 +708,21 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="numeroInterno"
+                      {...propsValidacion('numeroInterno')}
+                      maxLength={11}
                       placeholder="Ej: M-105"
                       className="form-control"
                       value={formData.numeroInterno}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.numeroInterno} />
                   </div>
 
                   <div>
                     <label className="form-label">Conductor Asignado</label>
                     <select
                       name="conductorId"
+                      {...propsValidacion('conductorId')}
                       className="form-control"
                       value={formData.conductorId}
                       onChange={handleInputChange}
@@ -636,12 +732,14 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                         <option key={c.id} value={c.id}>{c.nombre} ({c.rut})</option>
                       ))}
                     </select>
+                    <FieldError msg={errores.conductorId} />
                   </div>
 
                   <div>
                     <label className="form-label font-bold">Estado del Vehículo</label>
                     <select
                       name="estado"
+                      {...propsValidacion('estado')}
                       className="form-control"
                       value={formData.estado}
                       onChange={handleInputChange}
@@ -650,6 +748,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                       <option value="Mantenimiento">Mantenimiento (Taller)</option>
                       <option value="Inactivo">Inactivo / De Baja</option>
                     </select>
+                    <FieldError msg={errores.estado} />
                   </div>
                 </div>
               </div>
@@ -665,34 +764,45 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="permisoComuna"
+                      {...propsValidacion('permisoComuna')}
+                      maxLength={50}
                       required
                       placeholder="Ej: Melipilla, Providencia"
                       className="form-control"
                       value={formData.permisoComuna}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.permisoComuna} />
                   </div>
                   <div>
                     <label className="form-label">Fecha de Otorgación</label>
                     <input
                       type="date"
                       name="permisoFechaOtorgacion"
+                      {...propsValidacion('permisoFechaOtorgacion')}
+                      min="2000-01-01"
+                      max={hoyISO()}
                       required
                       className="form-control"
                       value={formData.permisoFechaOtorgacion}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.permisoFechaOtorgacion} />
                   </div>
                   <div>
                     <label className="form-label font-bold">Fecha de Vencimiento *</label>
                     <input
                       type="date"
                       name="permisoVencimiento"
+                      {...propsValidacion('permisoVencimiento')}
+                      min={formData.permisoFechaOtorgacion || undefined}
+                      max={sumarAnios(hoyISO(), 2)}
                       required
                       className="form-control"
                       value={formData.permisoVencimiento}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.permisoVencimiento} />
                   </div>
                 </div>
               </div>
@@ -708,35 +818,45 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="revisionPlanta"
+                      {...propsValidacion('revisionPlanta')}
+                      maxLength={60}
                       required
                       placeholder="Ej: SGS Melipilla AB-1302"
                       className="form-control"
                       value={formData.revisionPlanta}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.revisionPlanta} />
                   </div>
                   <div>
                     <label className="form-label">Comuna Planta</label>
                     <input
                       type="text"
                       name="revisionComuna"
+                      {...propsValidacion('revisionComuna')}
+                      maxLength={50}
                       required
                       placeholder="Ej: Melipilla, Conchalí"
                       className="form-control"
                       value={formData.revisionComuna}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.revisionComuna} />
                   </div>
                   <div>
                     <label className="form-label font-bold">Fecha de Vencimiento *</label>
                     <input
                       type="date"
                       name="revisionVencimiento"
+                      {...propsValidacion('revisionVencimiento')}
+                      min="2000-01-01"
+                      max={sumarAnios(hoyISO(), 3)}
                       required
                       className="form-control"
                       value={formData.revisionVencimiento}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.revisionVencimiento} />
                   </div>
                 </div>
               </div>
@@ -752,38 +872,54 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
                     <input
                       type="text"
                       name="seguroCompania"
+                      {...propsValidacion('seguroCompania')}
+                      maxLength={60}
                       required
                       placeholder="Ej: BCI Seguros, HDI, Mapfre"
                       className="form-control"
                       value={formData.seguroCompania}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.seguroCompania} />
                   </div>
                   <div>
                     <label className="form-label">Prima / Monto Póliza</label>
                     <input
                       type="text"
                       name="seguroPrima"
+                      {...propsValidacion('seguroPrima')}
+                      maxLength={30}
                       required
                       placeholder="Ej: $18.500 CLP (0.48 UF)"
                       className="form-control"
                       value={formData.seguroPrima}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.seguroPrima} />
                   </div>
                   <div>
                     <label className="form-label font-bold">Fecha de Vencimiento *</label>
                     <input
                       type="date"
                       name="seguroVencimiento"
+                      {...propsValidacion('seguroVencimiento')}
+                      min="2000-01-01"
+                      max={sumarAnios(hoyISO(), 2)}
                       required
                       className="form-control"
                       value={formData.seguroVencimiento}
                       onChange={handleInputChange}
                     />
+                    <FieldError msg={errores.seguroVencimiento} />
                   </div>
                 </div>
               </div>
+
+              {intentoGuardar && Object.keys(todosLosErrores).length > 0 && (
+                <div className="form-alert" role="alert">
+                  <AlertTriangle size={16} /> Revise los campos marcados en rojo ({Object.keys(todosLosErrores).length}).
+                </div>
+              )}
 
               {/* BOTONES ACCIÓN */}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '1rem', marginTop: '1.5rem', borderTop: '1px solid #e2e8f0', paddingTop: '1rem' }}>
@@ -822,7 +958,7 @@ const GestionAutomoviles = ({ automoviles, setAutomoviles, conductores = [] }) =
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', background: '#f8fafc', padding: '0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div className="form-grid-2" style={{ gap: '0.75rem', background: '#f8fafc', padding: '0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <div><span style={{ color: 'var(--text-secondary)' }}>Patente:</span> <strong style={{ color: '#0f172a' }}>{detalleModal.patente}</strong></div>
                 <div><span style={{ color: 'var(--text-secondary)' }}>Combustible:</span> <strong style={{ color: '#0f172a' }}>{detalleModal.combustible}</strong></div>
                 <div><span style={{ color: 'var(--text-secondary)' }}>Conductor:</span> <strong style={{ color: '#0f172a' }}>{detalleModal.conductorNombre}</strong></div>

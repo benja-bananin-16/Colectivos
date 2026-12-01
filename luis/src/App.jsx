@@ -11,7 +11,7 @@ import Reportes from './components/Reportes';
 import Incidentes from './components/Incidentes';
 import CentralChat from './components/CentralChat';
 import { mockData } from './data/mockData';
-import { ShieldAlert, ArrowRight } from 'lucide-react';
+import { ArrowRight, Menu, Car } from 'lucide-react';
 
 const API_BASE = typeof window !== 'undefined' && window.location.hostname === 'localhost'
   ? 'http://localhost:8010/api'
@@ -23,6 +23,7 @@ function App() {
     return saved ? JSON.parse(saved) : null;
   });
   const [activeTab, setActiveTab] = useState('conductores'); // Abrir en Conductores
+  const [menuAbierto, setMenuAbierto] = useState(false); // Solo se usa en pantallas angostas
   
   // Alertas activas de pánico detectadas en tiempo real
   const [alertasActivas, setAlertasActivas] = useState([]);
@@ -95,9 +96,6 @@ function App() {
                   const rutU = (u.rut || '').replace(/[^0-9kK]/g, '').toUpperCase();
                   const rutC = (cLocal.rut || '').replace(/[^0-9kK]/g, '').toUpperCase();
                   if (rutU && rutC && rutU === rutC) return true;
-                  if (cLocal.id === 'C-001' && (u.email?.includes('rodrigo.venegas') || u.rut?.includes('14.832'))) return true;
-                  if (cLocal.id === 'C-002' && (u.email?.includes('carlos.tapia') || u.rut?.includes('16.294'))) return true;
-                  if (cLocal.id === 'C-003' && (u.email?.includes('alejandra.fuentes') || u.rut?.includes('18.105'))) return true;
                   return false;
                 });
                 if (cRemoto) {
@@ -107,7 +105,7 @@ function App() {
                     ...cLocal,
                     mongoId: cRemoto.id,
                     usuarioId: cRemoto.usuario_id,
-                    rut: u.rut || cLocal.rut,
+                    rut: cLocal.rut || u.rut,
                     nombre: u.nombre_completo || cLocal.nombre,
                     email: u.email || cLocal.email,
                     telefono: u.telefono || cLocal.telefono,
@@ -211,9 +209,22 @@ function App() {
 
   return (
     <div className="app-container">
-      <Sidebar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
+      <header className="mobile-topbar">
+        <button type="button" className="menu-button" onClick={() => setMenuAbierto(true)} aria-label="Abrir menú">
+          <Menu size={22} />
+          {alertasActivas.length > 0 && <span className="menu-dot" />}
+        </button>
+        <Car color="#00a859" size={20} />
+        <strong>CONATACOCH</strong>
+      </header>
+
+      {menuAbierto && <div className="sidebar-overlay" onClick={() => setMenuAbierto(false)} />}
+
+      <Sidebar
+        abierto={menuAbierto}
+        onCerrar={() => setMenuAbierto(false)}
+        activeTab={activeTab}
+        setActiveTab={(tab) => { setActiveTab(tab); setMenuAbierto(false); }}
         onLogout={handleLogout} 
         usuario={usuario}
         alertaPanicoCount={alertasActivas.length}
@@ -224,6 +235,7 @@ function App() {
         {/* BANNER GLOBAL FLOTANTE DE EMERGENCIA CUANDO HAY ALERTA ACTIVA Y EL USUARIO ESTÁ EN OTRA PESTAÑA */}
         {alertasActivas.length > 0 && activeTab !== 'incidentes' && (
           <div 
+            className="panic-banner"
             onClick={() => setActiveTab('incidentes')}
             style={{
               background: 'linear-gradient(90deg, #dc2626 0%, #b91c1c 100%)',

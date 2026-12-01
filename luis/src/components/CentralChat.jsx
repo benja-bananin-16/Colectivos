@@ -250,8 +250,8 @@ const CentralChat = ({ usuario }) => {
   const esConductor = contactoActual.interlocutor_rol === 'CONDUCTOR';
 
   return (
-    <div style={{ 
-      height: 'calc(100vh - 1.25rem)', 
+    <div className="chat-shell" style={{
+      height: 'calc(100vh - 1.25rem)',  
       display: 'flex', 
       flexDirection: 'column', 
       overflow: 'hidden' 
@@ -293,10 +293,10 @@ const CentralChat = ({ usuario }) => {
       </div>
 
       {/* Grid del Chat Limpio y Dividido en 2 Columnas */}
-      <div style={{ 
-        flex: 1, 
-        minHeight: 0, 
-        display: 'grid', 
+      <div className="chat-grid" style={{
+        flex: 1,
+        minHeight: 0,
+        display: 'grid',  
         gridTemplateColumns: '250px 1fr', 
         background: '#ffffff', 
         borderRadius: '8px', 

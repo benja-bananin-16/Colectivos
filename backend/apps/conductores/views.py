@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from bson import ObjectId
 from rest_framework.views import APIView
@@ -9,6 +9,10 @@ from rest_framework.permissions import AllowAny
 from apps.usuarios.permissions import IsMongoAuthenticated
 from apps.conductores.documents import Conductor, Movil, Linea, Documento
 from apps.usuarios.documents import Usuario
+from apps.common.sanitizers import (
+    sanitizar_rut, sanitizar_nombre, sanitizar_telefono, sanitizar_patente, limpiar_rut,
+)
+from apps.common.validators import validar_datos_conductor, validar_conductor_nuevo
 from apps.conductores.serializers import (
     ConductorSerializer,
     ConductorUpdateSerializer,
@@ -104,6 +108,90 @@ def normalizar_campos_conductor(data) -> dict:
     return resultado
 
 
+def buscar_usuario_por_rut(rut):
+    """El RUT es el único identificador de una persona: no se empareja por nombre, correo ni ID."""
+    limpio = limpiar_rut(rut)
+    if not limpio:
+        return None
+    usuario = Usuario.objects(rut=sanitizar_rut(rut)).first()
+    if usuario:
+        return usuario
+    return next((u for u in Usuario.objects.all() if limpiar_rut(u.rut) == limpio), None)
+
+
+def dividir_nombre(nombre_completo: str):
+    """Separa el nombre completo en (nombres, apellidos) sin repetir ni perder palabras."""
+    partes = nombre_completo.split()
+    corte = 2 if len(partes) >= 4 else 1
+    return sanitizar_nombre(' '.join(partes[:corte])), sanitizar_nombre(' '.join(partes[corte:]))
+
+
+def obtener_movil_de(conductor):
+    if not conductor:
+        return None
+    movil = Movil.objects(conductor_id=str(conductor.id)).first()
+    if not movil and conductor.usuario_id:
+        movil = Movil.objects(conductor_id=conductor.usuario_id).first()
+    return movil
+
+
+def _tiene_dueno(movil) -> bool:
+    """True si el móvil está asignado a un conductor que todavía existe."""
+    cid = movil.conductor_id
+    if not cid:
+        return False
+    if ObjectId.is_valid(cid) and Conductor.objects(id=cid).first():
+        return True
+    return Conductor.objects(usuario_id=cid).first() is not None
+
+
+def verificar_patente_libre(patente, conductor=None):
+    """Lanza ValueError si la patente pertenece a otro móvil que no se puede reasignar."""
+    patente_fmt = sanitizar_patente(patente)
+    existente = Movil.objects(patente=patente_fmt).first()
+    if not existente:
+        return
+    propio = obtener_movil_de(conductor)
+    if propio and propio.id == existente.id:
+        return
+    if propio or _tiene_dueno(existente):
+        raise ValueError(f"La patente '{patente_fmt}' ya está registrada en otro móvil.")
+
+
+def guardar_movil_de_conductor(conductor, item, crear_si_falta=True):
+    patente = item.get('patente')
+    if not patente:
+        return
+    patente_fmt = sanitizar_patente(patente)
+    movil = obtener_movil_de(conductor)
+    if not movil:
+        movil = Movil.objects(patente=patente_fmt).first()  # móvil sin dueño: se reasigna
+        if movil:
+            movil.conductor_id = str(conductor.id)
+        elif crear_si_falta:
+            movil = Movil(conductor_id=str(conductor.id), marca='Toyota', modelo='Yaris', anio=2022)
+        else:
+            return
+    movil.patente = patente_fmt
+    partes = str(item.get('vehiculo') or '').split()
+    if partes:
+        movil.marca = partes[0]
+        movil.modelo = ' '.join(partes[1:]) if len(partes) > 1 else movil.modelo
+    movil.save()
+
+
+def aplicar_datos_usuario(usuario, data):
+    """Actualiza los datos de contacto. El RUT nunca se modifica."""
+    if data.get('nombre'):
+        usuario.nombre, usuario.apellido = dividir_nombre(data['nombre'])
+    if data.get('email'):
+        usuario.email = data['email'].strip().lower()
+    if data.get('telefono'):
+        usuario.telefono = sanitizar_telefono(data['telefono'])
+    if data.get('password'):
+        usuario.set_password(str(data['password']))
+
+
 def enriquecer_conductor(conductor: Conductor) -> dict:
     """Añade información de Usuario y Móvil a la respuesta del Conductor."""
     data = conductor.to_dict()
@@ -136,21 +224,19 @@ class ConductorListCreateView(APIView):
 
     def post(self, request):
         # Sincronización desde Administrador Web (un conductor o lista)
-        from apps.common.sanitizers import sanitizar_rut, sanitizar_nombre, sanitizar_telefono, sanitizar_patente, limpiar_rut
-
         try:
             if isinstance(request.data, dict) and 'conductores' in request.data:
-                resultado = []
-                for item in request.data['conductores']:
-                    c = self._sincronizar_conductor_data(item)
-                    if c:
-                        resultado.append(enriquecer_conductor(c))
+                resultado = [
+                    enriquecer_conductor(self._sincronizar_conductor_data(item))
+                    for item in request.data['conductores']
+                ]
                 return Response(resultado, status=status.HTTP_200_OK)
 
             if isinstance(request.data, dict) and 'rut' in request.data:
-                c = self._sincronizar_conductor_data(request.data)
-                if c:
-                    return Response(enriquecer_conductor(c), status=status.HTTP_200_OK)
+                c = self._sincronizar_conductor_data(request.data, solo_crear=True)
+                return Response(enriquecer_conductor(c), status=status.HTTP_201_CREATED)
+
+            validar_datos_conductor(request.data)
         except ValueError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -183,120 +269,61 @@ class ConductorListCreateView(APIView):
         return Response(enriquecer_conductor(conductor), status=status.HTTP_201_CREATED)
 
 
-    def _sincronizar_conductor_data(self, item: dict):
-        from apps.common.sanitizers import sanitizar_rut, sanitizar_nombre, sanitizar_telefono, sanitizar_patente, limpiar_rut
-        rut_raw = item.get('rut') or ''
-        nombre_raw = item.get('nombre') or ''
-        cid = str(item.get('id') or '')
+    def _sincronizar_conductor_data(self, item: dict, solo_crear: bool = False):
+        """
+        Crea o actualiza un conductor identificándolo exclusivamente por su RUT.
+        Todo se valida antes de escribir en la base de datos.
+        """
+        if not isinstance(item, dict) or not limpiar_rut(item.get('rut')):
+            raise ValueError('RUT: campo obligatorio.')
 
-        # Buscar usuario correspondiente
-        rut_limpio = limpiar_rut(rut_raw)
-        rut_fmt = sanitizar_rut(rut_raw) if rut_raw else ''
-        usuario = None
+        usuario = buscar_usuario_por_rut(item['rut'])
+        conductor = Conductor.objects(usuario_id=str(usuario.id)).first() if usuario else None
 
-        if rut_fmt:
-            usuario = Usuario.objects(rut=rut_fmt).first()
-        if not usuario and rut_limpio:
-            for u in Usuario.objects.all():
-                if limpiar_rut(u.rut) == rut_limpio:
-                    usuario = u
-                    break
+        if conductor and solo_crear:
+            raise ValueError(f"Ya existe un conductor con el RUT {usuario.rut}. Edite el registro existente.")
+        if usuario and usuario.rol == 'ADMIN':
+            raise ValueError('Ese RUT pertenece a un usuario administrador.')
+        if not conductor:
+            validar_conductor_nuevo(item)
 
-        if not usuario and cid in ('C-001', '1', '105'):
-            usuario = Usuario.objects(email__icontains='rodrigo.venegas').first() or Usuario.objects(rut__contains='14.832').first()
-        elif not usuario and cid in ('C-002', '2'):
-            usuario = Usuario.objects(email__icontains='carlos.tapia').first() or Usuario.objects(rut__contains='16.294').first()
-        elif not usuario and cid in ('C-003', '3', 'MP'):
-            usuario = Usuario.objects(email__icontains='alejandra.fuentes').first() or Usuario.objects(rut__contains='18.105').first()
+        validar_datos_conductor(item)
+        campos = normalizar_campos_conductor(item)
+        if not conductor and not campos.get('vencimiento_licencia'):
+            raise ValueError('Vencimiento de licencia: campo obligatorio.')
+        if item.get('patente'):
+            verificar_patente_libre(item['patente'], conductor)
 
-        if not usuario and item.get('email'):
-            usuario = Usuario.objects(email=item.get('email').strip().lower()).first()
-
-        if not usuario and nombre_raw:
-            nom_l = nombre_raw.lower()
-            if 'rodrigo' in nom_l or 'venegas' in nom_l:
-                usuario = Usuario.objects(email__icontains='rodrigo.venegas').first() or Usuario.objects(rut__contains='14.832').first()
-            elif 'carlos' in nom_l or 'tapia' in nom_l:
-                usuario = Usuario.objects(email__icontains='carlos.tapia').first() or Usuario.objects(rut__contains='16.294').first()
-            elif 'alejandra' in nom_l or 'fuentes' in nom_l:
-                usuario = Usuario.objects(email__icontains='alejandra.fuentes').first() or Usuario.objects(rut__contains='18.105').first()
-
-        # Si aún no existe usuario, crearlo
-        if not usuario and rut_fmt:
-            partes = nombre_raw.strip().split()
+        if not usuario:
+            nombres, apellidos = dividir_nombre(item['nombre'])
             usuario = Usuario(
-                rut=rut_fmt,
-                nombre=sanitizar_nombre(' '.join(partes[:2])) if len(partes) >= 2 else (sanitizar_nombre(nombre_raw) or 'Conductor'),
-                apellido=sanitizar_nombre(' '.join(partes[2:])) if len(partes) > 2 else (sanitizar_nombre(partes[1]) if len(partes) == 2 else 'Oficial'),
-                email=item.get('email') or f"conductor_{rut_limpio}@conatacoch.cl",
-                telefono=sanitizar_telefono(item.get('telefono', '')),
+                rut=sanitizar_rut(item['rut']),
+                nombre=nombres,
+                apellido=apellidos,
+                email=item['email'].strip().lower(),
+                telefono=sanitizar_telefono(item['telefono']),
                 rol='CONDUCTOR',
                 activo=True
             )
-            clave = item.get('password') or 'Conatacoch2026'
-            usuario.set_password(clave)
-            usuario.save()
-        elif usuario:
-            # Actualizar datos del usuario existente
-            if rut_fmt:
-                usuario.rut = rut_fmt
-            if nombre_raw:
-                partes = nombre_raw.strip().split()
-                if len(partes) >= 2:
-                    usuario.nombre = sanitizar_nombre(' '.join(partes[:2]))
-                    usuario.apellido = sanitizar_nombre(' '.join(partes[2:])) if len(partes) > 2 else sanitizar_nombre(partes[1])
-                else:
-                    usuario.nombre = sanitizar_nombre(nombre_raw)
-            if item.get('email'):
-                usuario.email = item.get('email').strip().lower()
-            if item.get('telefono'):
-                usuario.telefono = sanitizar_telefono(item.get('telefono'))
-            if item.get('password'):
-                usuario.set_password(item['password'].strip())
-            usuario.save()
+            usuario.set_password(item.get('password') or 'Conatacoch2026')
+        else:
+            aplicar_datos_usuario(usuario, item)
+            usuario.rol = 'CONDUCTOR'
+        usuario.save()
 
-        if not usuario:
-            return None
-
-        campos = normalizar_campos_conductor(item)
-
-        conductor = Conductor.objects(usuario_id=str(usuario.id)).first()
         if not conductor:
             conductor = Conductor(
                 usuario_id=str(usuario.id),
                 licencia_profesional=campos.get('licencia_profesional', 'A2'),
-                vencimiento_licencia=campos.get('vencimiento_licencia') or datetime.now(timezone.utc),
+                vencimiento_licencia=campos['vencimiento_licencia'],
                 estado='EN_LINEA'
             )
-            conductor.save()
 
-        # Actualizar datos del conductor
-        for f, valor in campos.items():
-            setattr(conductor, f, valor)
+        for campo, valor in campos.items():
+            setattr(conductor, campo, valor)
         conductor.save()
 
-        # Actualizar móvil si se provee patente
-        pat = item.get('patente')
-        if pat:
-            mov = Movil.objects(conductor_id=str(conductor.id)).first()
-            if not mov and conductor.usuario_id:
-                mov = Movil.objects(conductor_id=conductor.usuario_id).first()
-            if not mov:
-                mov = Movil(
-                    patente=sanitizar_patente(pat),
-                    conductor_id=str(conductor.id),
-                    marca='Toyota',
-                    modelo='Yaris',
-                    anio=2022
-                )
-            else:
-                mov.patente = sanitizar_patente(pat)
-            if item.get('vehiculo'):
-                partes_v = item['vehiculo'].split()
-                mov.marca = partes_v[0] if partes_v else mov.marca
-                mov.modelo = ' '.join(partes_v[1:]) if len(partes_v) > 1 else mov.modelo
-            mov.save()
-
+        guardar_movil_de_conductor(conductor, item)
         return conductor
 
 class ConductorDetailView(APIView):
@@ -307,7 +334,6 @@ class ConductorDetailView(APIView):
     permission_classes = [AllowAny]
 
     def _obtener_conductor(self, pk: str):
-        from apps.common.sanitizers import limpiar_rut
         try:
             c = Conductor.objects(id=pk).first()
             if c:
@@ -357,57 +383,35 @@ class ConductorDetailView(APIView):
         if not conductor:
             return Response({"error": "Conductor no encontrado."}, status=status.HTTP_404_NOT_FOUND)
 
-        from apps.common.sanitizers import sanitizar_rut, sanitizar_nombre, sanitizar_telefono, sanitizar_patente
+        usuario = Usuario.objects(id=conductor.usuario_id).first() if conductor.usuario_id else None
 
-        # Validar los campos del conductor antes de modificar nada
+        # El RUT identifica al conductor: un RUT distinto corresponde a otra persona
+        nuevo_rut = request.data.get('rut')
+        if nuevo_rut and usuario and limpiar_rut(nuevo_rut) != limpiar_rut(usuario.rut):
+            return Response(
+                {"error": f"El RUT no se puede modificar (registrado: {usuario.rut}). "
+                          "Si es otra persona, créela como un conductor nuevo."},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        # Validar todo antes de modificar nada
         try:
+            validar_datos_conductor(request.data)
             campos = normalizar_campos_conductor(request.data)
+            if request.data.get('patente'):
+                verificar_patente_libre(request.data['patente'], conductor)
         except ValueError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
-        # 1. Actualizar Usuario vinculado (RUT, Nombre, Clave, Email, Teléfono)
-        usuario = Usuario.objects(id=conductor.usuario_id).first() if conductor.usuario_id else None
+        # 1. Datos de contacto del usuario vinculado
         if usuario:
-            nuevo_rut = request.data.get('rut')
-            if nuevo_rut:
-                rut_fmt = sanitizar_rut(nuevo_rut)
-                otro = Usuario.objects(rut=rut_fmt).first()
-                if otro and str(otro.id) != str(usuario.id):
-                    return Response({"error": f"El RUT '{rut_fmt}' ya está registrado para otro usuario."}, status=status.HTTP_400_BAD_REQUEST)
-                usuario.rut = rut_fmt
-
-            nuevo_nombre = request.data.get('nombre')
-            if nuevo_nombre:
-                partes = nuevo_nombre.strip().split()
-                if len(partes) >= 2:
-                    usuario.nombre = sanitizar_nombre(' '.join(partes[:2]))
-                    usuario.apellido = sanitizar_nombre(' '.join(partes[2:])) if len(partes) > 2 else sanitizar_nombre(partes[1])
-                else:
-                    usuario.nombre = sanitizar_nombre(nuevo_nombre)
-
-            if request.data.get('email'):
-                usuario.email = request.data['email'].strip().lower()
-            if request.data.get('telefono'):
-                usuario.telefono = sanitizar_telefono(request.data['telefono'])
-            if request.data.get('password'):
-                usuario.set_password(str(request.data['password']).strip())
+            aplicar_datos_usuario(usuario, request.data)
             usuario.save()
 
-        # 2. Actualizar Móvil vinculado (Patente, Vehículo)
-        patente = request.data.get('patente')
-        if patente:
-            mov = Movil.objects(conductor_id=str(conductor.id)).first()
-            if not mov and conductor.usuario_id:
-                mov = Movil.objects(conductor_id=conductor.usuario_id).first()
-            if mov:
-                mov.patente = sanitizar_patente(patente)
-                if request.data.get('vehiculo'):
-                    partes_v = request.data['vehiculo'].split()
-                    mov.marca = partes_v[0] if partes_v else mov.marca
-                    mov.modelo = ' '.join(partes_v[1:]) if len(partes_v) > 1 else mov.modelo
-                mov.save()
+        # 2. Móvil vinculado
+        guardar_movil_de_conductor(conductor, request.data, crear_si_falta=False)
 
-        # 3. Actualizar campos del Conductor
+        # 3. Campos del conductor
         for campo, valor in campos.items():
             setattr(conductor, campo, valor)
         conductor.save()
@@ -422,6 +426,27 @@ class ConductorDetailView(APIView):
         # Elimina el registro del conductor
         conductor.delete()
         return Response({"mensaje": "Conductor eliminado exitosamente."}, status=status.HTTP_204_NO_CONTENT)
+
+
+def error_reglas_movil(movil, revisar_vigencias=True):
+    """Reglas que dependen de otros registros o de varios campos. Retorna el mensaje o None."""
+    otros = Movil.objects(id__ne=movil.id) if movil.id else Movil.objects
+    if movil.numero_interno and otros.filter(numero_interno=movil.numero_interno).first():
+        return f"El N° interno '{movil.numero_interno}' ya está en uso."
+    if movil.conductor_id:
+        cid = movil.conductor_id
+        if not ((ObjectId.is_valid(cid) and Conductor.objects(id=cid).first())
+                or Conductor.objects(usuario_id=cid).first()):
+            return "El conductor asignado no existe."
+        otro = otros.filter(conductor_id=cid).first()
+        if otro:
+            return f"El conductor ya está asignado al móvil {otro.patente}."
+    if revisar_vigencias and movil.estado == 'ACTIVO':
+        hoy = date.today().isoformat()
+        documentos = (movil.permiso_circulacion, movil.revision_tecnica, movil.seguro_obligatorio)
+        if any(d.get('vencimiento') and str(d['vencimiento']) < hoy for d in documentos if d):
+            return "Un móvil ACTIVO no puede tener documentos vencidos."
+    return None
 
 
 class MovilListCreateView(APIView):
@@ -464,6 +489,9 @@ class MovilListCreateView(APIView):
             revision_tecnica=data.get('revision_tecnica') or {},
             seguro_obligatorio=data.get('seguro_obligatorio') or {},
         )
+        error = error_reglas_movil(movil)
+        if error:
+            return Response({"error": error}, status=status.HTTP_400_BAD_REQUEST)
         movil.save()
         return Response(movil.to_dict(), status=status.HTTP_201_CREATED)
 
@@ -513,6 +541,10 @@ class MovilDetailView(APIView):
             if campo in d:
                 setattr(movil, campo, d[campo])
 
+        vigencias = {'estado', 'permiso_circulacion', 'revision_tecnica', 'seguro_obligatorio'}
+        error = error_reglas_movil(movil, revisar_vigencias=bool(vigencias & set(d)))
+        if error:
+            return Response({"error": error}, status=status.HTTP_400_BAD_REQUEST)
         movil.save()
         return Response(movil.to_dict(), status=status.HTTP_200_OK)
 

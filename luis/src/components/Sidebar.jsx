@@ -1,6 +1,7 @@
 import React from 'react';
 import { 
-  LayoutDashboard, 
+  X,
+  LayoutDashboard,  
   FileText, 
   DollarSign, 
   BarChart2, 
@@ -12,7 +13,7 @@ import {
   MessageSquare 
 } from 'lucide-react';
 
-const Sidebar = ({ activeTab, setActiveTab, onLogout, usuario, alertaPanicoCount = 0 }) => {
+const Sidebar = ({ activeTab, setActiveTab, onLogout, usuario, alertaPanicoCount = 0, abierto = false, onCerrar }) => {
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard Ejecutivo', icon: LayoutDashboard },
     { id: 'central', label: 'Central y Chat', icon: MessageSquare },
@@ -26,11 +27,14 @@ const Sidebar = ({ activeTab, setActiveTab, onLogout, usuario, alertaPanicoCount
   ];
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar ${abierto ? 'open' : ''}`}>
       {/* Cabecera / Marca */}
       <div className="brand" style={{ padding: '0.2rem 0.4rem 0.6rem', borderBottom: '1px solid var(--border-color)' }}>
         <Car color="#00a859" size={22} />
         <span style={{ fontSize: '1.05rem', fontWeight: '800' }}>CONATACOCH</span>
+        <button type="button" className="sidebar-close" onClick={onCerrar} aria-label="Cerrar menú">
+          <X size={20} />
+        </button>
       </div>
 
       {/* Usuario actual */}

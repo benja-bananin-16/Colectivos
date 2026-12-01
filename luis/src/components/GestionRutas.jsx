@@ -409,7 +409,7 @@ const GestionRutas = () => {
             </div>
 
             {/* Selector de Sentido IDA / REGRESO */}
-            <div style={{ display: 'flex', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '4px' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', background: 'rgba(0,0,0,0.3)', borderRadius: '8px', padding: '4px' }}>
               <button
                 className="btn"
                 style={{
@@ -579,7 +579,7 @@ const GestionRutas = () => {
             </div>
 
             <form onSubmit={handleCrearRuta}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1rem' }}>
+              <div className="form-grid-2" style={{ gap: '1rem', marginBottom: '1rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-secondary)' }}>
                     Número de Línea
@@ -610,7 +610,7 @@ const GestionRutas = () => {
 
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginBottom: '0.75rem' }}>
                 <h4 style={{ fontSize: '0.9rem', color: 'var(--accent-primary)', marginBottom: '0.5rem' }}>Punto de Origen</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-grid-2" style={{ gap: '0.75rem' }}>
                   <input
                     type="text"
                     required
@@ -632,7 +632,7 @@ const GestionRutas = () => {
 
               <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem', marginBottom: '1rem' }}>
                 <h4 style={{ fontSize: '0.9rem', color: 'var(--accent-primary)', marginBottom: '0.5rem' }}>Punto de Destino</h4>
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                <div className="form-grid-2" style={{ gap: '0.75rem' }}>
                   <input
                     type="text"
                     required
@@ -652,7 +652,7 @@ const GestionRutas = () => {
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem', marginBottom: '1.5rem' }}>
+              <div className="form-grid-2" style={{ gap: '1rem', marginBottom: '1.5rem' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.85rem', marginBottom: '0.3rem', color: 'var(--text-secondary)' }}>
                     Tarifa Base ($ CLP)

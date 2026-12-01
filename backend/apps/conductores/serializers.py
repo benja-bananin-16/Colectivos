@@ -1,5 +1,15 @@
 from rest_framework import serializers
 
+from apps.common import validators
+from apps.common.sanitizers import sanitizar_patente
+
+
+def _validar(regla, valor):
+    try:
+        return regla(valor)
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc))
+
 
 class ConductorSerializer(serializers.Serializer):
     id = serializers.CharField(read_only=True)
@@ -66,16 +76,31 @@ class MovilSerializer(serializers.Serializer):
     seguro_obligatorio = serializers.JSONField(required=False)
 
     def validate_patente(self, value):
-        from apps.common.sanitizers import validar_patente, sanitizar_patente
-        if not validar_patente(value):
-            raise serializers.ValidationError("Patente inválida. Debe tener 6 caracteres y formato chileno (ej: BB-CL-11 o AA-12-34).")
-        return sanitizar_patente(value)
+        return sanitizar_patente(_validar(validators.validar_patente_chilena, value))
+
+    def validate_numero_interno(self, value):
+        return _validar(validators.validar_numero_interno, value)
 
     def validate_marca(self, value):
-        return str(value).strip().title()
+        return _validar(lambda v: validators.validar_texto(v, 'Marca', 2, 30, validators.RE_MARCA), value).title()
 
     def validate_modelo(self, value):
-        return str(value).strip().title()
+        return _validar(lambda v: validators.validar_texto(v, 'Modelo', 1, 50, validators.RE_MODELO), value).title()
+
+    def validate_anio(self, value):
+        return _validar(validators.validar_anio_movil, value)
+
+    def validate_capacidad(self, value):
+        return _validar(lambda v: validators.validar_entero(v, 'Capacidad', 1, 4), value)
+
+    def validate_permiso_circulacion(self, value):
+        return _validar(validators.validar_permiso_circulacion, value)
+
+    def validate_revision_tecnica(self, value):
+        return _validar(validators.validar_revision_tecnica, value)
+
+    def validate_seguro_obligatorio(self, value):
+        return _validar(validators.validar_seguro_obligatorio, value)
 
 
 class LineaSerializer(serializers.Serializer):
