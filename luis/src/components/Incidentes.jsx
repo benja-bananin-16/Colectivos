@@ -15,10 +15,8 @@ import {
   Radio,
   Navigation
 } from 'lucide-react';
+import { API_BASE, apiFetch } from '../utils/api';
 
-const API_BASE = typeof window !== 'undefined' && window.location.hostname === 'localhost'
-  ? 'http://localhost:8010/api'
-  : (typeof window !== 'undefined' ? `http://${window.location.hostname || '127.0.0.1'}:8010/api` : 'http://127.0.0.1:8010/api');
 
 const DEFAULT_INCIDENTES = [
   {
@@ -106,7 +104,7 @@ const IncidentesSeguridad = ({ onNavigateChat }) => {
   const fetchIncidentes = async (silencioso = false) => {
     try {
       if (!silencioso) setLoading(true);
-      const res = await fetch(`${API_BASE}/incidentes/`);
+      const res = await apiFetch(`${API_BASE}/incidentes/`);
       if (res.ok) {
         const data = await res.json();
         setApiConectada(true);
@@ -183,7 +181,7 @@ const IncidentesSeguridad = ({ onNavigateChat }) => {
 
     // 2. Notificar al backend si está disponible
     try {
-      await fetch(`${API_BASE}/incidentes/${id}/`, {
+      await apiFetch(`${API_BASE}/incidentes/${id}/`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ estado: nuevoEstado })
@@ -239,7 +237,7 @@ const IncidentesSeguridad = ({ onNavigateChat }) => {
 
     // 2. Notificar al backend
     try {
-      await fetch(`${API_BASE}/panic/`, {
+      await apiFetch(`${API_BASE}/panic/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(datosPrueba)

@@ -183,7 +183,9 @@ export function validarConductor(f, { esEdicion = false, conductores = [], idAct
   }
 
   const clave = String(f.password ?? '');
-  if (clave.length < 8 || clave.length > 64 || /\s/.test(clave) || !/[A-Za-z]/.test(clave) || !/\d/.test(clave)) {
+  // Al editar, vacío significa conservar la contraseña actual
+  const sinCambioDeClave = esEdicion && !clave;
+  if (!sinCambioDeClave && (clave.length < 8 || clave.length > 64 || /\s/.test(clave) || !/[A-Za-z]/.test(clave) || !/\d/.test(clave))) {
     e.password = 'Contraseña: 8 a 64 caracteres, sin espacios, con letras y números.';
   }
 

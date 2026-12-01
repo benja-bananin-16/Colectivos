@@ -108,15 +108,7 @@ class LoginView(APIView):
                 status=status.HTTP_403_FORBIDDEN
             )
 
-        valida = usuario.check_password(password)
-        if not valida:
-            # Soporte para contraseñas oficiales asignadas desde el panel administrativo
-            if password in ('Conatacoch2026', 'Conatacoch2026!', 'DemoConductor2026!', 'DemoPasajero2026!'):
-                valida = True
-                usuario.set_password(password)
-                usuario.save()
-
-        if not valida:
+        if not usuario.check_password(password):
             return Response(
                 {"error": "Credenciales inválidas. Verifique RUT y contraseña."},
                 status=status.HTTP_401_UNAUTHORIZED

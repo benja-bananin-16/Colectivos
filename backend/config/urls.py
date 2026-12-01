@@ -15,6 +15,7 @@ from apps.conductores.views import (
 from apps.operacion.views import ViajeListCreateView, ViajeFinalizarView, ViajeDetailView, AlertaPanicoCreateView
 from apps.finanzas.views import PagoListView, PagoResumenView, CuotaListView
 from apps.incidentes.views import IncidenteListCreateView, IncidenteDetailView
+from apps.common.correo_reportes import CorreoReportesView
 
 urlpatterns = [
     # Entrada informativa del backend
@@ -51,6 +52,9 @@ urlpatterns = [
     re_path(r'^api/pagos/resumen/?$', PagoResumenView.as_view(), name='pagos-resumen'),
     re_path(r'^api/pagos/?$', PagoListView.as_view(), name='pagos-list'),
     re_path(r'^api/cuotas/?$', CuotaListView.as_view(), name='cuotas-list'),
+
+    # Envío de reportes PDF por correo
+    re_path(r'^api/reportes/correo/?$', CorreoReportesView.as_view(), name='reportes-correo'),
 
     # Incidentes
     re_path(r'^api/incidentes/?$', IncidenteListCreateView.as_view(), name='incidentes-list-create'),

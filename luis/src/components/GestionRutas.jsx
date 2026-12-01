@@ -14,6 +14,7 @@ import {
   DollarSign,
   Bus
 } from 'lucide-react';
+import { API_BASE, apiFetch } from '../utils/api';
 
 // Datos iniciales precargados desde rutas_rm_3.json
 const RUTAS_INICIALES = [
@@ -180,7 +181,7 @@ const GestionRutas = () => {
 
   // Intentar cargar rutas desde el backend si está activo
   useEffect(() => {
-    fetch('http://localhost:8010/api/lineas/')
+    apiFetch(`${API_BASE}/lineas/`)
       .then(res => res.ok ? res.json() : null)
       .then(data => {
         if (data && data.length > 0) {

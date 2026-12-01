@@ -11,29 +11,33 @@ import Reportes from './components/Reportes';
 import Incidentes from './components/Incidentes';
 import CentralChat from './components/CentralChat';
 import { mockData } from './data/mockData';
+import { conductoresDemo, automovilesDemo, agregarDemo } from './data/datosDemo';
+import {
+  API_BASE, apiFetch, leerSesion, guardarSesion, borrarSesion, EVENTO_SESION_EXPIRADA
+} from './utils/api';
 import { ArrowRight, Menu, Car } from 'lucide-react';
 
-const API_BASE = typeof window !== 'undefined' && window.location.hostname === 'localhost'
-  ? 'http://localhost:8010/api'
-  : (typeof window !== 'undefined' ? `http://${window.location.hostname || '127.0.0.1'}:8010/api` : 'http://127.0.0.1:8010/api');
-
 function App() {
-  const [usuario, setUsuario] = useState(() => {
-    const saved = localStorage.getItem('conatacoch_admin_session');
-    return saved ? JSON.parse(saved) : null;
-  });
+  const [usuario, setUsuario] = useState(leerSesion);
   const [activeTab, setActiveTab] = useState('conductores'); // Abrir en Conductores
   const [menuAbierto, setMenuAbierto] = useState(false); // Solo se usa en pantallas angostas
   
   // Alertas activas de pánico detectadas en tiempo real
   const [alertasActivas, setAlertasActivas] = useState([]);
 
+  // El token venció o fue revocado: volver al inicio de sesión
+  useEffect(() => {
+    const cerrar = () => setUsuario(null);
+    window.addEventListener(EVENTO_SESION_EXPIRADA, cerrar);
+    return () => window.removeEventListener(EVENTO_SESION_EXPIRADA, cerrar);
+  }, []);
+
   // Monitoreo en tiempo real de incidentes de seguridad y botón de pánico
   useEffect(() => {
     const checkAlertas = async () => {
       let activas = [];
       try {
-        const res = await fetch(`${API_BASE}/incidentes/?estado=ACTIVA`);
+        const res = await apiFetch(`${API_BASE}/incidentes/?estado=ACTIVA`);
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data)) activas = data;
@@ -66,25 +70,27 @@ function App() {
   }, []);
 
   // Estado de Conductores con persistencia
-  const [conductores, setConductores] = useState(() => {
+  const cargarConductores = () => {
     const saved = localStorage.getItem('conatacoch_conductores_v4');
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        // Versiones anteriores guardaban la clave de cada conductor en el navegador
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed.map(({ password: _clave, ...c }) => c);
       } catch (e) {
         console.error("Error parsing conductores:", e);
       }
     }
     return mockData.conductores;
-  });
+  };
+  const [conductores, setConductores] = useState(() => agregarDemo(cargarConductores(), conductoresDemo));
 
   // Sincronización bidireccional de conductores con el Backend MongoDB
   useEffect(() => {
     let cancelado = false;
     const sincronizarConBackend = async () => {
       try {
-        const res = await fetch(`${API_BASE}/conductores/`);
+        const res = await apiFetch(`${API_BASE}/conductores/`);
         if (res.ok) {
           const conductoresDb = await res.json();
           if (Array.isArray(conductoresDb) && conductoresDb.length > 0 && !cancelado) {
@@ -128,7 +134,7 @@ function App() {
   }, []);
 
   // Estado de Automóviles con persistencia
-  const [automoviles, setAutomoviles] = useState(() => {
+  const cargarAutomoviles = () => {
     const saved = localStorage.getItem('conatacoch_automoviles_v1');
     if (saved) {
       try {
@@ -139,7 +145,8 @@ function App() {
       }
     }
     return mockData.automoviles;
-  });
+  };
+  const [automoviles, setAutomoviles] = useState(() => agregarDemo(cargarAutomoviles(), automovilesDemo));
 
   useEffect(() => {
     localStorage.setItem('conatacoch_conductores_v4', JSON.stringify(conductores));
@@ -150,12 +157,12 @@ function App() {
   }, [automoviles]);
 
   const handleLogin = (user) => {
-    localStorage.setItem('conatacoch_admin_session', JSON.stringify(user));
+    guardarSesion(user);
     setUsuario(user);
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('conatacoch_admin_session');
+    borrarSesion();
     setUsuario(null);
   };
 
@@ -199,7 +206,7 @@ function App() {
       case 'cuotas':
         return <Cuotas conductores={conductores} setConductores={setConductores} />;
       case 'reportes':
-        return <Reportes />;
+        return <Reportes conductores={conductores} automoviles={automoviles} />;
       case 'incidentes':
         return <Incidentes onNavigateChat={() => setActiveTab('central')} />;
       default:

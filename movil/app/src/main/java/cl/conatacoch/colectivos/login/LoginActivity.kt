@@ -25,7 +25,7 @@ import cl.conatacoch.colectivos.pasajero.ListaColectivosActivity
 class LoginActivity : AppCompatActivity() {
 
     private companion object {
-        // Mismas claves de demostración que acepta el backend
+        // Solo para el modo offline (sin servidor); el backend no las acepta como claves comodín
         val CLAVES_DEMO = setOf(
             "Conatacoch2026",
             "Conatacoch2026!",

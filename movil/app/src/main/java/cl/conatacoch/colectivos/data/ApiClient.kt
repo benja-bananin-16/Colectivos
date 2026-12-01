@@ -191,6 +191,7 @@ interface ApiService {
 
     @PATCH("conductores/{rut}/")
     suspend fun actualizarEstadoColectivo(
+        @Header("Authorization") authorization: String?,
         @Path("rut") rut: String,
         @Body body: EstadoColectivoRequest
     ): Response<ConductorResponse>

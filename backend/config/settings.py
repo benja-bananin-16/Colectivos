@@ -78,6 +78,17 @@ REST_FRAMEWORK = {
     ],
 }
 
+# Correo saliente (envío de reportes). Sin usuario y clave, el envío queda deshabilitado.
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = os.getenv('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.getenv('EMAIL_PORT', '587'))
+EMAIL_USE_TLS = os.getenv('EMAIL_USE_TLS', 'True').lower() in ('true', '1', 'yes')
+EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
+# Google muestra las contraseñas de aplicación en grupos separados por espacios
+EMAIL_HOST_PASSWORD = ''.join(os.getenv('EMAIL_HOST_PASSWORD', '').split())
+EMAIL_TIMEOUT = 15
+DEFAULT_FROM_EMAIL = EMAIL_HOST_USER or 'reportes@localhost'
+
 # Conexión MongoDB vía MongoEngine
 MONGODB_URI = os.getenv('MONGODB_URI', 'mongodb://127.0.0.1:27017/colectivos')
 MONGODB_NAME = os.getenv('MONGODB_NAME', 'colectivos')

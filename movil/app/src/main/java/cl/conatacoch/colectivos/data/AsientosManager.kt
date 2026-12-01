@@ -67,12 +67,19 @@ object AsientosManager {
         )
         editor.apply()
 
+        // Se lee ahora: al cerrar sesión, el token se borra justo después de publicar.
+        // Los tokens "token_..." son del modo offline y el backend no los acepta.
+        val autorizacion = sesion.getToken()
+            ?.takeUnless { it.isEmpty() || it.startsWith("token_") }
+            ?.let { "Token $it" }
+
         scope.launch {
             // En orden y siempre con el último valor, aunque se toque varias veces seguidas
             envio.withLock {
                 try {
                     val actual = leerLocal(appContext, colectivoId)
                     ApiClient.service.actualizarEstadoColectivo(
+                        autorizacion,
                         rutBackend,
                         EstadoColectivoRequest(actual.asientos, actual.disponible)
                     )

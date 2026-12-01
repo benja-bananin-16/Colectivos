@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Car, Lock, User, AlertCircle, ArrowRight, Zap, Eye, EyeOff } from 'lucide-react';
+import { Car, Lock, User, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { API_BASE } from '../utils/api';
 
 const Login = ({ onLogin }) => {
   const [rut, setRut] = useState('');
@@ -8,60 +9,52 @@ const Login = ({ onLogin }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const DEFAULT_RUT = '9.999.999-9';
-  const DEFAULT_PASS = 'Conatacoch2026';
-
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
 
     const rutLimpio = rut.trim();
-    const passLimpio = password.trim();
 
     if (!rutLimpio) {
       setError('Por favor ingresa tu RUT.');
       return;
     }
 
-    if (!passLimpio) {
+    if (!password) {
       setError('Por favor ingresa tu contraseña.');
       return;
     }
 
     setLoading(true);
 
-    setTimeout(() => {
-      if (passLimpio === DEFAULT_PASS) {
-        const usuarioAdmin = {
-          rut: rutLimpio,
-          nombre: 'Administrador Central',
-          rol: 'SUPER_ADMIN',
-          email: 'admin@conatacoch.cl',
-          fechaLogin: new Date().toISOString()
-        };
-        onLogin(usuarioAdmin);
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rut: rutLimpio, password })
+      });
+      const body = await res.json().catch(() => ({}));
+
+      if (!res.ok || !body.token) {
+        setError(body.error || `No fue posible iniciar sesión (error ${res.status}).`);
+      } else if (body.usuario?.rol !== 'ADMIN') {
+        setError('Esta cuenta no tiene permisos de administrador.');
       } else {
-        setError(`Contraseña incorrecta. Para pruebas ingresa: ${DEFAULT_PASS}`);
-        setLoading(false);
+        onLogin({
+          token: body.token,
+          id: body.usuario.id,
+          rut: body.usuario.rut,
+          nombre: body.usuario.nombre_completo,
+          rol: body.usuario.rol,
+          email: body.usuario.email,
+          fechaLogin: new Date().toISOString()
+        });
+        return;
       }
-    }, 400);
-  };
-
-  const handleLoginPruebas = () => {
-    setLoading(true);
-    setRut(DEFAULT_RUT);
-    setPassword(DEFAULT_PASS);
-
-    setTimeout(() => {
-      const usuarioDemo = {
-        rut: DEFAULT_RUT,
-        nombre: 'Admin Pruebas CONATACOCH',
-        rol: 'SUPER_ADMIN',
-        email: 'admin.pruebas@conatacoch.cl',
-        fechaLogin: new Date().toISOString()
-      };
-      onLogin(usuarioDemo);
-    }, 300);
+    } catch {
+      setError('No se pudo conectar con el servidor. Verifica que el backend esté en ejecución.');
+    }
+    setLoading(false);
   };
 
   return (
@@ -224,62 +217,6 @@ const Login = ({ onLogin }) => {
           </button>
         </form>
 
-        {/* Separador */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          margin: '1.75rem 0 1.25rem',
-          color: '#64748b',
-          fontSize: '0.8rem'
-        }}>
-          <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-          <span style={{ padding: '0 0.75rem', textTransform: 'uppercase', letterSpacing: '0.5px' }}>O</span>
-          <div style={{ flex: 1, height: '1px', background: '#e2e8f0' }} />
-        </div>
-
-        {/* Botón 2: Inicio de Pruebas */}
-        <button
-          type="button"
-          onClick={handleLoginPruebas}
-          disabled={loading}
-          style={{
-            width: '100%',
-            padding: '0.85rem',
-            background: '#e8f8f0',
-            border: '1px solid #a7f3d0',
-            borderRadius: '8px',
-            color: '#00a859',
-            fontWeight: '600',
-            fontSize: '0.95rem',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: '0.5rem',
-            cursor: loading ? 'not-allowed' : 'pointer',
-            transition: 'all 0.2s ease'
-          }}
-        >
-          <Zap size={18} />
-          Acceso Rápido de Pruebas
-        </button>
-
-        {/* Nota informativa */}
-        <div style={{
-          marginTop: '1.5rem',
-          padding: '0.75rem',
-          borderRadius: '8px',
-          background: '#f8fafc',
-          border: '1px dashed #cbd5e1',
-          textAlign: 'center',
-          fontSize: '0.75rem',
-          color: '#475569'
-        }}>
-          <span>Credenciales de prueba: </span>
-          <span style={{ color: '#0f172a', fontWeight: '700' }}>RUT: 9.999.999-9</span>
-          <span> · </span>
-          <span>Clave: </span>
-          <span style={{ color: '#00a859', fontWeight: '700' }}>Conatacoch2026</span>
-        </div>
       </div>
     </div>
   );

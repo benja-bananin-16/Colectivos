@@ -1,4 +1,4 @@
-from rest_framework.permissions import BasePermission
+from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
 class IsMongoAuthenticated(BasePermission):
@@ -45,6 +45,20 @@ class EsAdmin(BasePermission):
             and getattr(request.user, 'is_authenticated', False)
             and getattr(request.user, 'rol', None) == 'ADMIN'
         )
+
+
+class LecturaPublicaEscrituraAdmin(EsAdmin):
+    """Cualquiera puede consultar; crear, editar o borrar exige un administrador."""
+
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or super().has_permission(request, view)
+
+
+class LecturaAutenticadaEscrituraAdmin(LecturaPublicaEscrituraAdmin):
+    """Consultar exige sesión; crear, editar o borrar exige un administrador."""
+
+    def has_permission(self, request, view):
+        return bool(request.user) and super().has_permission(request, view)
 
 
 def require_roles(*allowed_roles):

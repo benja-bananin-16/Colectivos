@@ -25,7 +25,6 @@ export const mockData = {
       fechaObtencionLicencia: '2014-06-20', // Fecha de obtención de licencia
       duracionLicenciaAnios: 4, // Duración (en años)
       vencimientoLicencia: '2028-11-15', // Fecha de vencimiento
-      password: 'Conatacoch2026',
       email: 'rodrigo.venegas@conatacoch.cl',
       patente: 'BB-CL-11',
       vehiculo: 'Nissan Versa Sense 1.6 (Blanco)',
@@ -63,7 +62,6 @@ export const mockData = {
       fechaObtencionLicencia: '2016-03-10',
       duracionLicenciaAnios: 4,
       vencimientoLicencia: '2027-05-20',
-      password: 'Conatacoch2026',
       email: 'carlos.tapia@conatacoch.cl',
       patente: 'CF-RD-88',
       vehiculo: 'Toyota Yaris Sedan GLI 1.5 (Blanco)',
@@ -101,7 +99,6 @@ export const mockData = {
       fechaObtencionLicencia: '2018-10-02',
       duracionLicenciaAnios: 4,
       vencimientoLicencia: '2029-01-10',
-      password: 'Conatacoch2026',
       email: 'alejandra.fuentes@conatacoch.cl',
       patente: 'KJ-TP-42',
       vehiculo: 'Chevrolet Sail LT 1.5 (Blanco)',

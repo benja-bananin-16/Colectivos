@@ -11,8 +11,8 @@ import {
   User,
   Car
 } from 'lucide-react';
+import { API_BASE, apiFetch } from '../utils/api';
 
-const API_BASE = 'http://127.0.0.1:8010/api';
 
 // Lista oficial y fija de contactos activos
 const CONTACTOS_OFICIALES = [
@@ -98,7 +98,7 @@ const CentralChat = ({ usuario }) => {
   // Cargar lista de canales combinando con la API
   const cargarCanales = async () => {
     try {
-      const res = await fetch(`${API_BASE}/central/mensajes/?canales=true`);
+      const res = await apiFetch(`${API_BASE}/central/mensajes/?canales=true`);
       if (res.ok) {
         const dataApi = await res.json();
         if (Array.isArray(dataApi) && dataApi.length > 0) {
@@ -128,7 +128,7 @@ const CentralChat = ({ usuario }) => {
   const cargarMensajes = async (canalId) => {
     if (!canalId) return;
     try {
-      const res = await fetch(`${API_BASE}/central/mensajes/?canal=${canalId}&marcar_leidos=true&lector_rol=CENTRAL`);
+      const res = await apiFetch(`${API_BASE}/central/mensajes/?canal=${canalId}&marcar_leidos=true&lector_rol=CENTRAL`);
       if (res.ok) {
         const data = await res.json();
         // Solo actualizar si la respuesta corresponde al canal que el usuario tiene abierto actualmente
@@ -221,7 +221,7 @@ const CentralChat = ({ usuario }) => {
     setMensajes(prev => [...prev, msgOptimista]);
 
     try {
-      const res = await fetch(`${API_BASE}/central/mensajes/`, {
+      const res = await apiFetch(`${API_BASE}/central/mensajes/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

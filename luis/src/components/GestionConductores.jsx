@@ -31,16 +31,13 @@ import {
   limpiarRut, limpiarTexto, hoyISO, sumarAnios
 } from '../utils/validators';
 import FieldError from './FieldError';
+import { API_BASE, apiFetch } from '../utils/api';
 
 const RUTAS_DISPONIBLES = [
   { id: '105', nombre: 'Línea 105 Melipilla', detalle: 'AGRETACOMBO · Av. Manso ↔ Circunvalación Santa Teresa' },
   { id: '1', nombre: 'Línea 1 Santiago - Vitacura', detalle: 'TRATCEN S.A. · Santiago Centro ↔ Tabancura / Kennedy' },
   { id: '500007', nombre: 'Recorrido María Pinto', detalle: 'Plaza de Armas María Pinto ↔ Terminal San Borja (Est. Central)' }
 ];
-
-const API_BASE = typeof window !== 'undefined' && window.location.hostname === 'localhost'
-  ? 'http://localhost:8010/api'
-  : (typeof window !== 'undefined' ? `http://${window.location.hostname || '127.0.0.1'}:8010/api` : 'http://127.0.0.1:8010/api');
 
 const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, automoviles = [] }) => {
   const [showModal, setShowModal] = useState(false);
@@ -49,7 +46,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
   const [fichaModal, setFichaModal] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
   
-  const [passwordsVisibles, setPasswordsVisibles] = useState({});
   const [showModalPass, setShowModalPass] = useState(false);
 
   // Validación: cada error se muestra al salir del campo o al intentar guardar
@@ -70,7 +66,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     fechaObtencionLicencia: '',
     duracionLicenciaAnios: 4,
     vencimientoLicencia: '',
-    password: 'Conatacoch2026',
+    password: '',
     patente: '',
     vehiculo: 'Toyota Yaris 1.5 (Blanco)',
     anioVehiculo: 2022,
@@ -108,18 +104,10 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     setTimeout(() => setToastMsg(''), 3800);
   };
 
-  const togglePasswordVisibility = (id) => {
-    setPasswordsVisibles(prev => ({
-      ...prev,
-      [id]: !prev[id]
-    }));
-  };
-
   const handleCopyCredentials = (c) => {
-    const clave = c.password || 'Conatacoch2026';
-    const texto = `RUT: ${c.rut}\nContraseña: ${clave}\nMóvil: ${c.patente}\nRuta: ${c.rutaAsignadaNombre || 'Línea 105'}`;
+    const texto = `RUT: ${c.rut}\nMóvil: ${c.patente}\nRuta: ${c.rutaAsignadaNombre || 'Línea 105'}`;
     navigator.clipboard.writeText(texto);
-    showNotification(`¡Credenciales de ${c.nombre} copiadas al portapapeles! (RUT: ${c.rut} | Clave: ${clave})`);
+    showNotification(`Datos de acceso de ${c.nombre} copiados (RUT: ${c.rut}). La contraseña no se muestra.`);
   };
 
   const handleOpenCrear = () => {
@@ -146,7 +134,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
       fechaObtencionLicencia: c.fechaObtencionLicencia || '2016-05-10',
       duracionLicenciaAnios: c.duracionLicenciaAnios || 4,
       vencimientoLicencia: c.vencimientoLicencia || c.documentos?.licencia || '2028-11-15',
-      password: c.password || 'Conatacoch2026',
+      password: '', // vacío = conservar la actual
       patente: c.patente || '',
       vehiculo: c.vehiculo || '',
       anioVehiculo: c.anioVehiculo || 2022,
@@ -209,7 +197,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     const cuotaMonto = parseInt(formData.cuotaMensual, 10) || 35000;
     const deuda = impagas * cuotaMonto;
     const estadoCuotas = impagas === 0 ? 'Al Día' : impagas >= 3 ? 'Moroso' : 'Pendiente';
-    const clave = formData.password.trim() || 'Conatacoch2026';
 
     const conductorData = {
       nombre: formatNombre(formData.nombre),
@@ -224,7 +211,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
       fechaObtencionLicencia: formData.fechaObtencionLicencia,
       duracionLicenciaAnios: parseInt(formData.duracionLicenciaAnios, 10) || 4,
       vencimientoLicencia: formData.vencimientoLicencia,
-      password: clave,
       patente: patenteFormateada,
       vehiculo: limpiarTexto(formData.vehiculo),
       anioVehiculo: parseInt(formData.anioVehiculo, 10) || 2022,
@@ -245,7 +231,10 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     };
 
     const targetId = limpiarRut(rutFinal);
-    const payload = conductorData;
+    // La clave solo viaja si se escribió una; no se guarda en el navegador
+    const payload = formData.password
+      ? { ...conductorData, password: formData.password }
+      : conductorData;
 
     // Lee el mensaje de error que devuelve el servidor (si lo hay)
     const leerError = async (res) => {
@@ -263,17 +252,17 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
     const sincronizarConBackend = async () => {
       const headers = { 'Content-Type': 'application/json' };
       if (editingId) {
-        let res = await fetch(`${API_BASE}/conductores/${targetId}/`, {
+        let res = await apiFetch(`${API_BASE}/conductores/${targetId}/`, {
           method: 'PATCH', headers, body: JSON.stringify(payload)
         });
         if (res.status === 404) {
-          res = await fetch(`${API_BASE}/conductores/`, {
+          res = await apiFetch(`${API_BASE}/conductores/`, {
             method: 'POST', headers, body: JSON.stringify(payload)
           });
         }
         return res;
       }
-      return fetch(`${API_BASE}/conductores/`, {
+      return apiFetch(`${API_BASE}/conductores/`, {
         method: 'POST', headers, body: JSON.stringify(payload)
       });
     };
@@ -331,7 +320,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
 
     let eliminadoEnServidor = false;
     try {
-      const res = await fetch(`${API_BASE}/conductores/${limpiarRut(rut)}/`, { method: 'DELETE' });
+      const res = await apiFetch(`${API_BASE}/conductores/${limpiarRut(rut)}/`, { method: 'DELETE' });
       // 404: el servidor no lo tenía; se quita igual de la lista local
       if (!res.ok && res.status !== 404) {
         showNotification(`No se pudo eliminar a ${nombre} (error ${res.status}).`);
@@ -355,7 +344,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
       setConductores(mockData.conductores);
       localStorage.setItem('conatacoch_conductores_v4', JSON.stringify(mockData.conductores));
       try {
-        fetch(`${API_BASE}/conductores/`, {
+        apiFetch(`${API_BASE}/conductores/`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ conductores: mockData.conductores })
@@ -454,20 +443,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
             </div>
           </div>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.85rem' }}>
-          <span style={{ color: '#047857', fontWeight: '500' }}>Clave por defecto:</span>
-          <span style={{
-            background: '#ffffff',
-            border: '1px solid #a7f3d0',
-            color: '#00a859',
-            padding: '0.2rem 0.6rem',
-            borderRadius: '6px',
-            fontFamily: 'monospace',
-            fontWeight: 'bold'
-          }}>
-            Conatacoch2026
-          </span>
-        </div>
       </div>
 
       {/* Tarjetas KPI */}
@@ -545,8 +520,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
             </thead>
             <tbody>
               {filteredConductores.map((c) => {
-                const passVisible = passwordsVisibles[c.id];
-                const clave = c.password || 'Conatacoch2026';
                 const deuda = c.deudaTotal || ((c.cuotasImpagas || 0) * (c.cuotaMensual || 35000));
 
                 return (
@@ -596,21 +569,13 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
                           fontSize: '0.8rem',
                           fontWeight: '600'
                         }}>
-                          {passVisible ? clave : '••••••••••••'}
+                          ••••••••
                         </code>
-                        <button
-                          className="btn btn-outline"
-                          onClick={() => togglePasswordVisibility(c.id)}
-                          style={{ padding: '0.25rem 0.4rem', border: '1px solid #cbd5e1' }}
-                          title={passVisible ? 'Ocultar contraseña' : 'Ver contraseña'}
-                        >
-                          {passVisible ? <EyeOff size={14} /> : <Eye size={14} />}
-                        </button>
                         <button
                           className="btn btn-outline"
                           onClick={() => handleCopyCredentials(c)}
                           style={{ padding: '0.25rem 0.4rem', border: '1px solid #cbd5e1' }}
-                          title="Copiar credenciales"
+                          title="Copiar RUT, móvil y ruta"
                         >
                           <Copy size={14} color="#00a859" />
                         </button>
@@ -762,7 +727,6 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', fontSize: '0.85rem' }}>
                   <div><span style={{ color: 'var(--text-secondary)' }}>Vehículo / Patente:</span><br /><strong style={{ color: '#0f172a' }}>{fichaModal.vehiculo} ({fichaModal.patente})</strong></div>
                   <div><span style={{ color: 'var(--text-secondary)' }}>Ruta Asignada:</span><br /><strong style={{ color: '#0f172a' }}>{fichaModal.rutaAsignadaNombre}</strong></div>
-                  <div><span style={{ color: 'var(--text-secondary)' }}>Contraseña App Móvil:</span><br /><code style={{ color: '#00a859', fontWeight: '700' }}>{fichaModal.password || 'Conatacoch2026'}</code></div>
                   <div><span style={{ color: 'var(--text-secondary)' }}>Estado Gremial:</span><br /><span className={`badge ${fichaModal.estado === 'Activo' ? 'success' : 'danger'}`}>{fichaModal.estado}</span></div>
                 </div>
               </div>
@@ -1039,10 +1003,10 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
                 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem' }}>
                   <div>
-                    <label className="form-label font-bold">Contraseña App Móvil *</label>
+                    <label className="form-label font-bold">{editingId ? 'Nueva contraseña App Móvil (opcional)' : 'Contraseña App Móvil *'}</label>
                     <div style={{ position: 'relative' }}>
                       <input 
-                        required 
+                        required={!editingId}
                         type={showModalPass ? "text" : "password"} 
                         name="password"
                         {...propsValidacion('password')}
@@ -1051,7 +1015,7 @@ const GestionConductores = ({ conductores, setConductores, onNavigateCuotas, aut
                         value={formData.password} 
                         onChange={handleInputChange} 
                         className="form-control"
-                        placeholder="Conatacoch2026" 
+                        placeholder={editingId ? 'Dejar vacío para no cambiarla' : 'Mínimo 8, con letras y números'} 
                         style={{ paddingRight: '2.5rem', fontFamily: 'monospace' }}
                       />
                       <button

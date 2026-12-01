@@ -1,12 +1,16 @@
 from datetime import date, datetime, timezone
 
 from bson import ObjectId
+from django.conf import settings
+from django.contrib.auth.hashers import make_password
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import SAFE_METHODS
 
-from apps.usuarios.permissions import IsMongoAuthenticated
+from apps.usuarios.permissions import (
+    LecturaAutenticadaEscrituraAdmin, LecturaPublicaEscrituraAdmin, require_roles,
+)
 from apps.conductores.documents import Conductor, Movil, Linea, Documento
 from apps.usuarios.documents import Usuario
 from apps.common.sanitizers import (
@@ -192,6 +196,25 @@ def aplicar_datos_usuario(usuario, data):
         usuario.set_password(str(data['password']))
 
 
+# Lo único que un conductor puede cambiar de su propio registro (lo usa la app móvil)
+_CAMPOS_EDITABLES_POR_CONDUCTOR = {'asientos_disponibles', 'recibe_pasajeros'}
+
+# La app móvil trata a la cuenta demo como la Línea 105 y publica sus asientos
+# en el registro de ese conductor. Solo se permite con DEBUG activo.
+_RUT_CONDUCTOR_DEMO = '11.111.111-1'
+_RUT_REPRESENTADO_POR_DEMO = '14.832.195-3'
+
+
+def puede_publicar_estado(usuario, conductor) -> bool:
+    """True si el usuario puede cambiar la disponibilidad de ese conductor."""
+    if conductor.usuario_id == str(usuario.id):
+        return True
+    if not settings.DEBUG or limpiar_rut(usuario.rut) != limpiar_rut(_RUT_CONDUCTOR_DEMO):
+        return False
+    representado = buscar_usuario_por_rut(_RUT_REPRESENTADO_POR_DEMO)
+    return bool(representado) and conductor.usuario_id == str(representado.id)
+
+
 def enriquecer_conductor(conductor: Conductor) -> dict:
     """Añade información de Usuario y Móvil a la respuesta del Conductor."""
     data = conductor.to_dict()
@@ -212,10 +235,10 @@ def enriquecer_conductor(conductor: Conductor) -> dict:
 class ConductorListCreateView(APIView):
     """
     Lista y creación de conductores.
-    GET  /api/conductores/
-    POST /api/conductores/
+    GET  /api/conductores/  (público)
+    POST /api/conductores/  (solo ADMIN)
     """
-    permission_classes = [AllowAny]
+    permission_classes = [LecturaPublicaEscrituraAdmin]
 
     def get(self, request):
         conductores = Conductor.objects.all()
@@ -305,7 +328,11 @@ class ConductorListCreateView(APIView):
                 rol='CONDUCTOR',
                 activo=True
             )
-            usuario.set_password(item.get('password') or 'Conatacoch2026')
+            # Sin clave explícita la cuenta queda sin acceso hasta que se le asigne una
+            if item.get('password'):
+                usuario.set_password(str(item['password']))
+            else:
+                usuario.password = make_password(None)
         else:
             aplicar_datos_usuario(usuario, item)
             usuario.rol = 'CONDUCTOR'
@@ -329,9 +356,17 @@ class ConductorListCreateView(APIView):
 class ConductorDetailView(APIView):
     """
     Detalle, actualización y eliminación de un conductor por ID.
-    GET/PATCH/DELETE /api/conductores/<id>/
+    GET    /api/conductores/<id>/  (público)
+    PATCH  /api/conductores/<id>/  (ADMIN, o el propio conductor solo su disponibilidad)
+    DELETE /api/conductores/<id>/  (solo ADMIN)
     """
-    permission_classes = [AllowAny]
+
+    def get_permissions(self):
+        if self.request.method in SAFE_METHODS:
+            return []
+        if self.request.method == 'PATCH':
+            return [require_roles('ADMIN', 'CONDUCTOR')()]
+        return [LecturaPublicaEscrituraAdmin()]
 
     def _obtener_conductor(self, pk: str):
         try:
@@ -382,6 +417,19 @@ class ConductorDetailView(APIView):
         conductor = self._obtener_conductor(pk)
         if not conductor:
             return Response({"error": "Conductor no encontrado."}, status=status.HTTP_404_NOT_FOUND)
+
+        if request.user.rol != 'ADMIN':
+            if not puede_publicar_estado(request.user, conductor):
+                return Response(
+                    {"error": "Solo puede modificar su propio registro."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
+            no_permitidos = sorted(set(request.data) - _CAMPOS_EDITABLES_POR_CONDUCTOR)
+            if no_permitidos:
+                return Response(
+                    {"error": f"Solo un administrador puede modificar: {', '.join(no_permitidos)}."},
+                    status=status.HTTP_403_FORBIDDEN
+                )
 
         usuario = Usuario.objects(id=conductor.usuario_id).first() if conductor.usuario_id else None
 
@@ -452,10 +500,10 @@ def error_reglas_movil(movil, revisar_vigencias=True):
 class MovilListCreateView(APIView):
     """
     Lista y creación de móviles/vehículos.
-    GET  /api/moviles/
-    POST /api/moviles/
+    GET  /api/moviles/  (autenticado)
+    POST /api/moviles/  (solo ADMIN)
     """
-    permission_classes = [IsMongoAuthenticated]
+    permission_classes = [LecturaAutenticadaEscrituraAdmin]
 
     def get(self, request):
         moviles = Movil.objects.all()
@@ -499,9 +547,10 @@ class MovilListCreateView(APIView):
 class MovilDetailView(APIView):
     """
     Detalle, actualización y eliminación de un móvil por ID.
-    GET/PUT/PATCH/DELETE /api/moviles/<pk>/
+    GET              /api/moviles/<pk>/  (autenticado)
+    PUT/PATCH/DELETE /api/moviles/<pk>/  (solo ADMIN)
     """
-    permission_classes = [IsMongoAuthenticated]
+    permission_classes = [LecturaAutenticadaEscrituraAdmin]
 
     def _obtener_movil(self, pk: str):
         try:
@@ -562,10 +611,10 @@ class MovilDetailView(APIView):
 class LineaListCreateView(APIView):
     """
     Lista y creación de líneas/rutas.
-    GET  /api/lineas/ -> Lista todas las rutas (público o autenticado)
-    POST /api/lineas/ -> Crea una nueva ruta (Super Admin)
+    GET  /api/lineas/ -> Lista todas las rutas (público)
+    POST /api/lineas/ -> Crea una nueva ruta (solo ADMIN)
     """
-    permission_classes = [AllowAny]
+    permission_classes = [LecturaPublicaEscrituraAdmin]
 
     def get(self, request):
         lineas = Linea.objects.all()
@@ -602,9 +651,10 @@ class LineaListCreateView(APIView):
 class LineaDetailView(APIView):
     """
     Detalle, actualización y eliminación de una línea/ruta por ID.
-    GET/PATCH/PUT/DELETE /api/lineas/<id>/
+    GET              /api/lineas/<id>/  (público)
+    PATCH/PUT/DELETE /api/lineas/<id>/  (solo ADMIN)
     """
-    permission_classes = [AllowAny]
+    permission_classes = [LecturaPublicaEscrituraAdmin]
 
     def _obtener_linea(self, pk: str):
         try:
@@ -648,9 +698,10 @@ class ConductorSeleccionarLineaView(APIView):
     """
     Permite al conductor seleccionar la línea/ruta en la que va a trabajar.
     POST /api/conductores/seleccionar-linea/
-    Body: { "linea_id": "...", "conductor_id": "..." (opcional si viene en token) }
+    Body: { "linea_id": "...", "conductor_id": "..." (opcional, se deduce del token) }
+    Un conductor solo puede elegir su propia ruta; un ADMIN, la de cualquiera.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [require_roles('ADMIN', 'CONDUCTOR')]
 
     def post(self, request):
         linea_id = request.data.get('linea_id')
@@ -662,27 +713,22 @@ class ConductorSeleccionarLineaView(APIView):
             return Response({"error": "Línea no encontrada."}, status=status.HTTP_404_NOT_FOUND)
 
         conductor_id = request.data.get('conductor_id')
-        # Si no se pasó conductor_id explícito, intentar obtenerlo del usuario autenticado
-        if not conductor_id and hasattr(request, 'usuario') and request.usuario:
-            conductor = Conductor.objects(usuario_id=str(request.usuario.id)).first()
-            if conductor:
-                conductor_id = str(conductor.id)
-
-        # Si aún no tenemos conductor_id, podemos buscar el primer conductor activo o devolver éxito con la línea
-        movil = None
         if conductor_id:
-            conductor = Conductor.objects(id=conductor_id).first()
-            if not conductor and Conductor.objects(usuario_id=conductor_id).first():
-                conductor = Conductor.objects(usuario_id=conductor_id).first()
+            conductor = Conductor.objects(id=conductor_id).first() if ObjectId.is_valid(conductor_id) else None
+            conductor = conductor or Conductor.objects(usuario_id=conductor_id).first()
+        else:
+            conductor = Conductor.objects(usuario_id=str(request.user.id)).first()
 
-            if conductor:
-                # Buscar móvil asociado
-                movil = Movil.objects(conductor_id=str(conductor.id)).first()
-                if not movil:
-                    movil = Movil.objects(conductor_id=conductor.usuario_id).first()
-                if movil:
-                    movil.linea_id = str(linea.id)
-                    movil.save()
+        if conductor and request.user.rol != 'ADMIN' and conductor.usuario_id != str(request.user.id):
+            return Response(
+                {"error": "Solo puede elegir su propia ruta."},
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        movil = obtener_movil_de(conductor)
+        if movil:
+            movil.linea_id = str(linea.id)
+            movil.save()
 
         return Response({
             "mensaje": f"Ruta {linea.nombre} seleccionada correctamente.",
